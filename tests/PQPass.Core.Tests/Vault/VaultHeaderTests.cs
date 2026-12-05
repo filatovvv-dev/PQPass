@@ -7,9 +7,19 @@ namespace PQPass.Core.Tests.Vault;
 
 public class VaultHeaderTests
 {
-    // Reference vector from task 001, kept verbatim. See the skip reason of ReadFrom_ReferenceVector_ParsesFields.
+    // Reference vector (104 bytes) for the values of task 001, generated with VaultHeader.Serialize()
+    // and checked field by field against the ToR 6.2 table. It replaces the malformed vector of the task.
     private const string ReferenceHex =
-        "5051504153530000010000000B0061726F6E3269642D7631000000000000000000000000000000000000040003000000040000000B006165732D3235362D67636D04006E6F6E650102030405060708090A0B0C00000000000000000000000000000000000000";
+        "5051504153530000" +                    // magic
+        "01000000" +                            // format_version
+        "0B006172676F6E3269642D7631" +          // kdf_profile
+        "00000000000000000000000000000000" +    // kdf_salt
+        "000004000300000004000000" +            // kdf_m_cost, kdf_t_cost, kdf_p_cost
+        "0B006165732D3235362D67636D" +          // cipher_profile
+        "04006E6F6E65" +                        // pqc_extension
+        "0102030405060708090A0B0C" +            // payload_nonce
+        "00000000000000000000000000000000" +    // payload_tag
+        "00000000";                             // extension_len
 
     private static readonly byte[] Magic = [0x50, 0x51, 0x50, 0x41, 0x53, 0x53, 0x00, 0x00];
     private static readonly byte[] Nonce = [0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08, 0x09, 0x0A, 0x0B, 0x0C];
@@ -41,12 +51,16 @@ public class VaultHeaderTests
         Assert.Equal(encoded, VaultHeader.ReadFrom(encoded).Serialize());
     }
 
-    [Fact(Skip = "Reference vector is malformed: kdf_profile_len is 11, but the 'g' (0x67) of \"argon2id-v1\" is missing. Waiting for a recalculated vector.")]
-    public void ReadFrom_ReferenceVector_ParsesFields()
+    [Fact]
+    public void ReadFrom_ReferenceVector_ParsesFieldsAndSerializesBack()
     {
-        VaultHeader header = VaultHeader.ReadFrom(Convert.FromHexString(ReferenceHex));
+        byte[] vector = Convert.FromHexString(ReferenceHex);
+
+        VaultHeader header = VaultHeader.ReadFrom(vector);
 
         AssertTypicalFields(header);
+        Assert.Equal(vector, header.Serialize());
+        Assert.Equal(vector, Encode());
     }
 
     [Fact]
