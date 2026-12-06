@@ -9,7 +9,7 @@ public class Argon2idKdfTests
 {
     // self-regression, not RFC vector. Output of Argon2idKdf for the default inputs of Derive().
     // Empty until it is generated on a machine that can restore the Argon2 package.
-    private const string SelfVectorHex = "";
+    private const string SelfVectorHex = "64200CEE2BE497248E582BE19E9ABA877546818A399BB6F41DC4B79272861B5D";
 
     private static readonly byte[] Password = Encoding.UTF8.GetBytes("correct horse battery staple");
 
@@ -78,7 +78,7 @@ public class Argon2idKdfTests
         Assert.Throws<ArgumentOutOfRangeException>("memoryKiB", () => Derive(memoryKiB: uint.MaxValue));
     }
 
-    [Fact(Skip = "SelfVectorHex has not been generated yet: the Argon2 package could not be restored.")]
+    [Fact]
     public void DeriveKey_MatchesSelfRegressionVector()
     {
         Assert.Equal(SelfVectorHex, Convert.ToHexString(Derive()));
