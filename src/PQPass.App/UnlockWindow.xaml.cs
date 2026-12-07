@@ -7,6 +7,7 @@ using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 using PQPass.App.Services;
 using PQPass.App.ViewModels;
+using PQPass.Core.Vault;
 using Windows.Graphics;
 using Windows.System;
 using WinRT.Interop;
@@ -22,7 +23,7 @@ public sealed partial class UnlockWindow : Window
 
     public UnlockWindow()
     {
-        ViewModel = new UnlockViewModel(new WindowDialogs(this));
+        ViewModel = new UnlockViewModel(new WindowDialogs(this), OnUnlocked);
         InitializeComponent();
         ViewModel.PropertyChanged += OnViewModelPropertyChanged;
         Activated += OnFirstActivated;
@@ -30,6 +31,14 @@ public sealed partial class UnlockWindow : Window
     }
 
     public UnlockViewModel ViewModel { get; }
+
+    // The session is not disposed here: the main window owns it from now on.
+    private void OnUnlocked(VaultSession session, string vaultPath)
+    {
+        var main = new MainWindow(session, vaultPath);
+        main.Activate();
+        Close();
+    }
 
     // PasswordBox.Password cannot be data-bound, so it is copied to the view model here.
     private void MasterPasswordBox_PasswordChanged(object sender, RoutedEventArgs e)
