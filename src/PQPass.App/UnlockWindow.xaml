@@ -1,0 +1,71 @@
+<Window
+    x:Class="PQPass.App.UnlockWindow"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    Title="PQPass">
+
+    <Grid Padding="24" RowSpacing="12">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <TextBlock
+            Grid.Row="0"
+            Style="{StaticResource SubtitleTextBlockStyle}"
+            Text="PQPass — разблокировка хранилища" />
+
+        <Grid Grid.Row="1" ColumnSpacing="8">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <TextBox
+                x:Name="VaultPathBox"
+                Header="Файл хранилища"
+                IsReadOnly="True"
+                Text="{x:Bind ViewModel.VaultPath, Mode=OneWay}" />
+            <Button
+                Grid.Column="1"
+                VerticalAlignment="Bottom"
+                Command="{x:Bind ViewModel.BrowseCommand}"
+                Content="Обзор…" />
+        </Grid>
+
+        <PasswordBox
+            x:Name="MasterPasswordBox"
+            Grid.Row="2"
+            Header="Мастер-пароль"
+            KeyDown="MasterPasswordBox_KeyDown"
+            PasswordChanged="MasterPasswordBox_PasswordChanged" />
+
+        <InfoBar
+            Grid.Row="3"
+            IsClosable="False"
+            IsOpen="{x:Bind ViewModel.HasError, Mode=OneWay}"
+            Message="{x:Bind ViewModel.ErrorMessage, Mode=OneWay}"
+            Severity="Error" />
+
+        <StackPanel
+            Grid.Row="5"
+            HorizontalAlignment="Right"
+            Orientation="Horizontal"
+            Spacing="8">
+            <ProgressRing
+                Width="24"
+                Height="24"
+                IsActive="{x:Bind ViewModel.IsLoading, Mode=OneWay}" />
+            <Button
+                Command="{x:Bind ViewModel.CreateCommand}"
+                Content="Создать новое хранилище" />
+            <Button
+                Command="{x:Bind ViewModel.OpenCommand}"
+                Content="Открыть"
+                Style="{StaticResource AccentButtonStyle}" />
+        </StackPanel>
+    </Grid>
+</Window>
