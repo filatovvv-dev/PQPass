@@ -14,15 +14,25 @@ public sealed partial class MainViewModel : ObservableObject
 {
     private readonly VaultSession _session;
     private readonly IDialogService _dialogs;
+    private readonly IClipboardService _clipboard;
     private readonly string _fileName;
+
+    // Incremented on every notification, so an old auto-close timer cannot hide a newer message.
+    private long _notificationId;
 
     // Incremented on every change, so a change made while a save is running keeps the vault dirty.
     private long _version;
 
-    public MainViewModel(VaultSession session, IDialogService dialogs, string vaultPath)
+    /// <summary>How long a copied value stays on the clipboard (FR-005 default).</summary>
+    public static readonly TimeSpan ClipboardTimeout = TimeSpan.FromSeconds(30);
+
+    private static readonly TimeSpan NotificationDuration = TimeSpan.FromSeconds(3);
+
+    public MainViewModel(VaultSession session, IDialogService dialogs, IClipboardService clipboard, string vaultPath)
     {
         _session = session;
         _dialogs = dialogs;
+        _clipboard = clipboard;
         _fileName = Path.GetFileName(vaultPath);
         Entries = new ObservableCollection<VaultEntry>(session.Entries);
         FilteredEntries = [];
@@ -40,7 +50,12 @@ public sealed partial class MainViewModel : ObservableObject
     public partial string SearchText { get; set; }
 
     [ObservableProperty]
-    [NotifyCanExecuteChangedFor(nameof(EditCommand), nameof(DeleteCommand))]
+    [NotifyCanExecuteChangedFor(
+        nameof(EditCommand),
+        nameof(DeleteCommand),
+        nameof(CopyPasswordCommand),
+        nameof(CopyUsernameCommand),
+        nameof(CopyUrlCommand))]
     public partial VaultEntry? SelectedEntry { get; set; }
 
     [ObservableProperty]
@@ -57,6 +72,13 @@ public sealed partial class MainViewModel : ObservableObject
     public partial string? ErrorMessage { get; set; }
 
     public bool HasError => ErrorMessage is not null;
+
+    /// <summary>A short success message (for example, "copied"); it hides itself after a few seconds.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasNotification))]
+    public partial string? NotificationMessage { get; set; }
+
+    public bool HasNotification => NotificationMessage is not null;
 
     /// <summary>The window title: the file name, and a star while there are unsaved changes.</summary>
     public string Title => IsDirty ? $"PQPass — {_fileName} *" : $"PQPass — {_fileName}";
@@ -153,6 +175,54 @@ public sealed partial class MainViewModel : ObservableObject
         finally
         {
             IsSaving = false;
+        }
+    }
+
+    [RelayCommand(CanExecute = nameof(HasSelection))]
+    private Task CopyPassword() => CopyAsync(SelectedEntry?.Password, "Пароль");
+
+    [RelayCommand(CanExecute = nameof(HasSelection))]
+    private Task CopyUsername() => CopyAsync(SelectedEntry?.Username, "Логин");
+
+    [RelayCommand(CanExecute = nameof(HasSelection))]
+    private Task CopyUrl() => CopyAsync(SelectedEntry?.Url, "URL");
+
+    // The value is never logged or shown; only the field name appears in messages.
+    private async Task CopyAsync(string? value, string fieldName)
+    {
+        if (string.IsNullOrEmpty(value))
+        {
+            Notify($"{fieldName}: поле пустое, копировать нечего");
+            return;
+        }
+
+        try
+        {
+            await _clipboard.SetSecretAsync(value, ClipboardTimeout);
+        }
+        catch (Exception ex)
+        {
+            ErrorMessage = $"Не удалось скопировать: {ex.Message}";
+            return;
+        }
+
+        ErrorMessage = null;
+        Notify($"{fieldName} скопирован. Будет очищен через {(int)ClipboardTimeout.TotalSeconds} секунд");
+    }
+
+    private void Notify(string message)
+    {
+        long id = ++_notificationId;
+        NotificationMessage = message;
+        _ = HideNotificationLaterAsync(id);
+    }
+
+    private async Task HideNotificationLaterAsync(long id)
+    {
+        await Task.Delay(NotificationDuration);
+        if (id == _notificationId)
+        {
+            NotificationMessage = null;
         }
     }
 

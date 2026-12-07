@@ -5,6 +5,21 @@
     xmlns:vault="using:PQPass.Core.Vault">
 
     <Grid Padding="16" RowSpacing="8">
+        <!-- Window-wide shortcuts (KeePass style). They work wherever the focus is inside the window. -->
+        <Grid.KeyboardAccelerators>
+            <KeyboardAccelerator
+                Key="C"
+                Invoked="CopyPasswordAccelerator_Invoked"
+                Modifiers="Control,Shift" />
+            <KeyboardAccelerator
+                Key="U"
+                Invoked="CopyUsernameAccelerator_Invoked"
+                Modifiers="Control,Shift" />
+            <KeyboardAccelerator
+                Key="O"
+                Invoked="CopyUrlAccelerator_Invoked"
+                Modifiers="Control,Shift" />
+        </Grid.KeyboardAccelerators>
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
@@ -41,12 +56,18 @@
             </StackPanel>
         </Grid>
 
-        <InfoBar
-            Grid.Row="1"
-            IsClosable="False"
-            IsOpen="{x:Bind ViewModel.HasError, Mode=OneWay}"
-            Message="{x:Bind ViewModel.ErrorMessage, Mode=OneWay}"
-            Severity="Error" />
+        <StackPanel Grid.Row="1" Spacing="8">
+            <InfoBar
+                IsClosable="False"
+                IsOpen="{x:Bind ViewModel.HasError, Mode=OneWay}"
+                Message="{x:Bind ViewModel.ErrorMessage, Mode=OneWay}"
+                Severity="Error" />
+            <InfoBar
+                IsClosable="False"
+                IsOpen="{x:Bind ViewModel.HasNotification, Mode=OneWay}"
+                Message="{x:Bind ViewModel.NotificationMessage, Mode=OneWay}"
+                Severity="Success" />
+        </StackPanel>
 
         <!-- Column header. The password is never shown in the list. -->
         <Grid Grid.Row="2" Padding="12,0" ColumnSpacing="12">
@@ -64,9 +85,26 @@
             x:Name="EntriesList"
             Grid.Row="3"
             DoubleTapped="EntriesList_DoubleTapped"
+            RightTapped="EntriesList_RightTapped"
             ItemsSource="{x:Bind ViewModel.FilteredEntries}"
             SelectedItem="{x:Bind ViewModel.SelectedEntry, Mode=TwoWay}"
             SelectionMode="Single">
+            <ListView.ContextFlyout>
+                <MenuFlyout>
+                    <MenuFlyoutItem
+                        Command="{x:Bind ViewModel.CopyPasswordCommand}"
+                        KeyboardAcceleratorTextOverride="Ctrl+Shift+C"
+                        Text="Копировать пароль" />
+                    <MenuFlyoutItem
+                        Command="{x:Bind ViewModel.CopyUsernameCommand}"
+                        KeyboardAcceleratorTextOverride="Ctrl+Shift+U"
+                        Text="Копировать логин" />
+                    <MenuFlyoutItem
+                        Command="{x:Bind ViewModel.CopyUrlCommand}"
+                        KeyboardAcceleratorTextOverride="Ctrl+Shift+O"
+                        Text="Копировать URL" />
+                </MenuFlyout>
+            </ListView.ContextFlyout>
             <ListView.ItemTemplate>
                 <DataTemplate x:DataType="vault:VaultEntry">
                     <Grid ColumnSpacing="12">
