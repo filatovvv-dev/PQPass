@@ -29,7 +29,7 @@ public sealed class WindowDialogs : IUnlockDialogs
     {
         var picker = new FileSavePicker { SuggestedFileName = "vault" };
         InitializeWithWindow.Initialize(picker, WindowNative.GetWindowHandle(_window));
-        picker.FileTypeChoices.Add("Хранилище PQPass", [".kvault"]);
+        picker.FileTypeChoices.Add("KVault Files", [".kvault"]);
 
         var file = await picker.PickSaveFileAsync();
         return file?.Path;
