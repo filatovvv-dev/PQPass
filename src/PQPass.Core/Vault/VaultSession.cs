@@ -15,7 +15,7 @@ namespace PQPass.Core.Vault;
 /// Errors follow the same contract as <see cref="VaultService.Open"/>.
 /// </para>
 /// <para>
-/// Dispose the session as soon as the vault is locked: it zeroes the KEK and the payload key. Managed
+/// Dispose the session as soon as the vault is locked: it zeroes the payload key. Managed
 /// strings of the entries cannot be zeroed. The session does not detect that the file was changed by
 /// someone else after it was opened.
 /// </para>
@@ -37,17 +37,15 @@ public sealed class VaultSession : IDisposable
 
     private readonly object _sync = new();
     private readonly string _path;
-    private readonly byte[] _kek;
     private readonly byte[] _payloadKey;
     private VaultHeader _header;
     private IReadOnlyList<VaultEntry> _entries;
     private bool _disposed;
 
-    private VaultSession(string path, VaultHeader header, byte[] kek, byte[] payloadKey, IReadOnlyList<VaultEntry> entries)
+    private VaultSession(string path, VaultHeader header, byte[] payloadKey, IReadOnlyList<VaultEntry> entries)
     {
         _path = path;
         _header = header;
-        _kek = kek;
         _payloadKey = payloadKey;
         _entries = entries;
     }
@@ -94,16 +92,16 @@ public sealed class VaultSession : IDisposable
             byte[] aad = header.SerializeForAad();
             jsonBytes = new PayloadCipher().Decrypt(ciphertext, header.PayloadTag, payloadKey, header.PayloadNonce, aad);
 
-            var session = new VaultSession(path, header, kek, payloadKey, Deserialize(jsonBytes).Entries);
+            var session = new VaultSession(path, header, payloadKey, Deserialize(jsonBytes).Entries);
 
-            // The session owns the keys now; the finally block must not zero them.
-            kek = null;
+            // The session owns the payload key now; the finally block must not zero it.
+            // The KEK is not kept: it is zeroed in the finally block.
             payloadKey = null;
             return session;
         }
         finally
         {
-            // On any failure the keys are still ours and are zeroed here.
+            // The KEK is always zeroed here; the payload key only if the session did not take it.
             Zero(passwordBytes);
             Zero(jsonBytes);
             Zero(kek);
@@ -149,7 +147,7 @@ public sealed class VaultSession : IDisposable
         }
     }
 
-    /// <summary>Zeroes the KEK and the payload key and drops the entries. Calling it again does nothing.</summary>
+    /// <summary>Zeroes the payload key and drops the entries. Calling it again does nothing.</summary>
     public void Dispose()
     {
         lock (_sync)
@@ -162,7 +160,6 @@ public sealed class VaultSession : IDisposable
             _disposed = true;
             try
             {
-                Zero(_kek);
                 Zero(_payloadKey);
             }
             finally
