@@ -145,6 +145,28 @@ public sealed class VaultSessionTests : IDisposable
     }
 
     [Fact]
+    public void Open_UnknownKdfProfile_ThrowsVaultFormatException()
+    {
+        string path = WriteForgedVault("scrypt-v1", "aes-256-gcm");
+
+        VaultFormatException ex = Assert.Throws<VaultFormatException>(() => VaultSession.Open(path, Password));
+
+        Assert.Contains("kdf_profile", ex.Message);
+        Assert.Contains("scrypt-v1", ex.Message);
+    }
+
+    [Fact]
+    public void Open_UnknownCipherProfile_ThrowsVaultFormatException()
+    {
+        string path = WriteForgedVault("argon2id-v1", "aes-128-cbc");
+
+        VaultFormatException ex = Assert.Throws<VaultFormatException>(() => VaultSession.Open(path, Password));
+
+        Assert.Contains("cipher_profile", ex.Message);
+        Assert.Contains("aes-128-cbc", ex.Message);
+    }
+
+    [Fact]
     public void Entries_ReturnsCopy()
     {
         string path = CreateVault([SampleEntry("a")]);
@@ -218,6 +240,15 @@ public sealed class VaultSessionTests : IDisposable
             VaultService.Save(path, entries, Password);
         }
 
+        return path;
+    }
+
+    // A structurally valid header with in-bounds KDF parameters and the given profile names, followed by a dummy payload.
+    private string WriteForgedVault(string kdfProfile, string cipherProfile)
+    {
+        string path = Path.Combine(_directory, Guid.NewGuid().ToString("N") + ".kvault");
+        VaultHeader header = VaultHeader.CreateNew(kdfProfile, new byte[16], 16, 1, 1, cipherProfile, "none", new byte[12]);
+        File.WriteAllBytes(path, [.. header.Serialize(), .. new byte[20]]);
         return path;
     }
 
