@@ -20,6 +20,7 @@ public sealed partial class MainWindow : Window
 
     private readonly VaultSession _session;
     private bool _allowClose;
+    private bool _isConfirmingClose;
 
     /// <param name="session">The unlocked session. The window takes ownership.</param>
     /// <param name="vaultPath">The vault file, shown in the title.</param>
@@ -65,35 +66,50 @@ public sealed partial class MainWindow : Window
         }
 
         args.Cancel = true;
+
+        // A second click on X while the question is open must not start another one.
+        if (_isConfirmingClose)
+        {
+            return;
+        }
+
+        _isConfirmingClose = true;
         _ = ConfirmCloseAsync();
     }
 
     private async Task ConfirmCloseAsync()
     {
-        DialogChoice choice = await new WindowDialogs(this).ConfirmWithCancelAsync(
-            "Закрыть хранилище",
-            "Сохранить изменения перед закрытием?",
-            "Да",
-            "Нет",
-            "Отмена");
-
-        if (choice == DialogChoice.Cancel)
+        try
         {
-            return;
-        }
+            DialogChoice choice = await new WindowDialogs(this).ConfirmWithCancelAsync(
+                "Закрыть хранилище",
+                "Сохранить изменения перед закрытием?",
+                "Да",
+                "Нет",
+                "Отмена");
 
-        if (choice == DialogChoice.Yes)
-        {
-            await ViewModel.SaveCommand.ExecuteAsync(null);
-            if (ViewModel.IsDirty)
+            if (choice == DialogChoice.Cancel)
             {
-                // The save failed (the error is shown in the window); do not lose the changes.
                 return;
             }
-        }
 
-        _allowClose = true;
-        Close();
+            if (choice == DialogChoice.Yes)
+            {
+                await ViewModel.SaveCommand.ExecuteAsync(null);
+                if (ViewModel.IsDirty)
+                {
+                    // The save failed (the error is shown in the window); do not lose the changes.
+                    return;
+                }
+            }
+
+            _allowClose = true;
+            Close();
+        }
+        finally
+        {
+            _isConfirmingClose = false;
+        }
     }
 
     // The session is disposed here, after the window is gone, so it cannot be disposed before saving.
