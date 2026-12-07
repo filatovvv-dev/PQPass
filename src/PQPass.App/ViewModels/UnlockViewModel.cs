@@ -10,9 +10,9 @@ namespace PQPass.App.ViewModels;
 /// <summary>State and commands of the unlock window. The master password is cleared after every attempt.</summary>
 public sealed partial class UnlockViewModel : ObservableObject
 {
-    private readonly IUnlockDialogs _dialogs;
+    private readonly IDialogService _dialogs;
 
-    public UnlockViewModel(IUnlockDialogs dialogs)
+    public UnlockViewModel(IDialogService dialogs)
     {
         _dialogs = dialogs;
         Password = "";
