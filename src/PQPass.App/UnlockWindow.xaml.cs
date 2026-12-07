@@ -67,7 +67,10 @@ public sealed partial class UnlockWindow : Window
         }
 
         _focused = true;
-        MasterPasswordBox.Focus(FocusState.Programmatic);
+        // Low priority: runs after the layout pass, otherwise the focus bounces to the first tab stop.
+        DispatcherQueue.TryEnqueue(
+            Microsoft.UI.Dispatching.DispatcherQueuePriority.Low,
+            () => MasterPasswordBox.Focus(FocusState.Programmatic));
     }
 
     // Fixed size (about 500x420 DIP), not resizable, centered on the display.
