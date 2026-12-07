@@ -16,7 +16,7 @@ namespace PQPass.App;
 public sealed partial class UnlockWindow : Window
 {
     private const int WindowWidthDip = 500;
-    private const int WindowHeightDip = 350;
+    private const int WindowHeightDip = 420;
 
     private bool _focused;
 
@@ -67,10 +67,13 @@ public sealed partial class UnlockWindow : Window
         }
 
         _focused = true;
-        MasterPasswordBox.Focus(FocusState.Programmatic);
+        // Low priority: runs after the layout pass, otherwise the focus bounces to the first tab stop.
+        DispatcherQueue.TryEnqueue(
+            Microsoft.UI.Dispatching.DispatcherQueuePriority.Low,
+            () => MasterPasswordBox.Focus(FocusState.Programmatic));
     }
 
-    // Fixed size (about 500x350 DIP), not resizable, centered on the display.
+    // Fixed size (about 500x420 DIP), not resizable, centered on the display.
     private void ConfigureWindow()
     {
         IntPtr hwnd = WindowNative.GetWindowHandle(this);
