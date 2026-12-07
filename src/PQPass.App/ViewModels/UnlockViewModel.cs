@@ -1,7 +1,6 @@
 using System.Security.Cryptography;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
-using Microsoft.UI.Xaml;
 using PQPass.App.Services;
 using PQPass.Core.Vault;
 
@@ -11,10 +10,17 @@ namespace PQPass.App.ViewModels;
 public sealed partial class UnlockViewModel : ObservableObject
 {
     private readonly IDialogService _dialogs;
+    private readonly Action<VaultSession, string> _onUnlocked;
 
-    public UnlockViewModel(IDialogService dialogs)
+    /// <param name="dialogs">Pickers and dialogs of the unlock window.</param>
+    /// <param name="onUnlocked">
+    /// Called with the opened session and the vault path. The callback takes ownership of the session;
+    /// if it throws, the view model disposes the session.
+    /// </param>
+    public UnlockViewModel(IDialogService dialogs, Action<VaultSession, string> onUnlocked)
     {
         _dialogs = dialogs;
+        _onUnlocked = onUnlocked;
         Password = "";
         VaultPath = "";
     }
@@ -123,13 +129,13 @@ public sealed partial class UnlockViewModel : ObservableObject
     }
 
     // Opens the vault off the UI thread (Argon2id takes a second or two) and maps every failure to a message.
-    // On success the entry count is shown, the session is disposed and the application exits (005a only).
+    // On success the session is handed to the callback, which opens the main window.
     private async Task OpenAndReportAsync(string path, string password)
     {
+        VaultSession session;
         try
         {
-            using VaultSession session = await Task.Run(() => VaultSession.Open(path, password));
-            await _dialogs.ShowMessageAsync("PQPass", $"Хранилище открыто. Записей: {session.Entries.Count}");
+            session = await Task.Run(() => VaultSession.Open(path, password));
         }
         catch (CryptographicException)
         {
@@ -157,6 +163,15 @@ public sealed partial class UnlockViewModel : ObservableObject
             return;
         }
 
-        Application.Current.Exit();
+        try
+        {
+            _onUnlocked(session, path);
+        }
+        catch (Exception ex)
+        {
+            // The main window could not be created, so nobody owns the session: dispose it here.
+            session.Dispose();
+            ErrorMessage = $"Не удалось открыть главное окно: {ex.Message}";
+        }
     }
 }
