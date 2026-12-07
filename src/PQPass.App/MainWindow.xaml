@@ -1,0 +1,97 @@
+<Window
+    x:Class="PQPass.App.MainWindow"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:vault="using:PQPass.Core.Vault">
+
+    <Grid Padding="16" RowSpacing="8">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <Grid Grid.Row="0" ColumnSpacing="12">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <TextBox
+                x:Name="SearchBox"
+                PlaceholderText="Поиск…"
+                Text="{x:Bind ViewModel.SearchText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+            <StackPanel
+                Grid.Column="1"
+                Orientation="Horizontal"
+                Spacing="8">
+                <Button Command="{x:Bind ViewModel.AddCommand}" Content="Добавить" />
+                <Button Command="{x:Bind ViewModel.EditCommand}" Content="Редактировать" />
+                <Button Command="{x:Bind ViewModel.DeleteCommand}" Content="Удалить" />
+                <ProgressRing
+                    Width="20"
+                    Height="20"
+                    VerticalAlignment="Center"
+                    IsActive="{x:Bind ViewModel.IsSaving, Mode=OneWay}" />
+                <Button
+                    Command="{x:Bind ViewModel.SaveCommand}"
+                    Content="Сохранить"
+                    Style="{StaticResource AccentButtonStyle}" />
+            </StackPanel>
+        </Grid>
+
+        <InfoBar
+            Grid.Row="1"
+            IsClosable="False"
+            IsOpen="{x:Bind ViewModel.HasError, Mode=OneWay}"
+            Message="{x:Bind ViewModel.ErrorMessage, Mode=OneWay}"
+            Severity="Error" />
+
+        <!-- Column header. The password is never shown in the list. -->
+        <Grid Grid.Row="2" Padding="12,0" ColumnSpacing="12">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+            <TextBlock Style="{StaticResource CaptionTextBlockStyle}" Text="Название" />
+            <TextBlock Grid.Column="1" Style="{StaticResource CaptionTextBlockStyle}" Text="Имя пользователя" />
+            <TextBlock Grid.Column="2" Style="{StaticResource CaptionTextBlockStyle}" Text="URL" />
+        </Grid>
+
+        <ListView
+            x:Name="EntriesList"
+            Grid.Row="3"
+            DoubleTapped="EntriesList_DoubleTapped"
+            ItemsSource="{x:Bind ViewModel.FilteredEntries}"
+            SelectedItem="{x:Bind ViewModel.SelectedEntry, Mode=TwoWay}"
+            SelectionMode="Single">
+            <ListView.ItemTemplate>
+                <DataTemplate x:DataType="vault:VaultEntry">
+                    <Grid ColumnSpacing="12">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Text="{x:Bind Title}" TextTrimming="CharacterEllipsis" />
+                        <TextBlock
+                            Grid.Column="1"
+                            Text="{x:Bind Username}"
+                            TextTrimming="CharacterEllipsis" />
+                        <TextBlock
+                            Grid.Column="2"
+                            Text="{x:Bind Url}"
+                            TextTrimming="CharacterEllipsis" />
+                    </Grid>
+                </DataTemplate>
+            </ListView.ItemTemplate>
+        </ListView>
+
+        <TextBlock
+            Grid.Row="4"
+            Style="{StaticResource CaptionTextBlockStyle}"
+            Text="{x:Bind ViewModel.StatusText, Mode=OneWay}" />
+    </Grid>
+</Window>
