@@ -1,5 +1,7 @@
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using PQPass.App.Views;
+using PQPass.Core.Vault;
 using Windows.Storage.Pickers;
 using WinRT.Interop;
 
@@ -78,6 +80,13 @@ public sealed class WindowDialogs : IDialogService
             ContentDialogResult.Secondary => DialogChoice.No,
             _ => DialogChoice.Cancel,
         };
+    }
+
+    public async Task<VaultEntry?> EditEntryAsync(VaultEntry? existing)
+    {
+        var dialog = new EditEntryDialog(existing);
+        ContentDialogResult result = await ShowDialogAsync(dialog);
+        return result == ContentDialogResult.Primary ? dialog.Result : null;
     }
 
     // A window can show only one ContentDialog at a time; a second request is treated as "closed without a choice".

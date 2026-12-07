@@ -1,3 +1,5 @@
+using PQPass.Core.Vault;
+
 namespace PQPass.App.Services;
 
 /// <summary>The answer of a three-way question dialog.</summary>
@@ -25,4 +27,7 @@ public interface IDialogService
 
     /// <summary>Asks a yes/no/cancel question (for example, save changes before closing).</summary>
     Task<DialogChoice> ConfirmWithCancelAsync(string title, string message, string yesText, string noText, string cancelText);
+
+    /// <summary>Shows the entry editor. <paramref name="existing"/> is null to create a new entry; returns null if cancelled.</summary>
+    Task<VaultEntry?> EditEntryAsync(VaultEntry? existing);
 }
