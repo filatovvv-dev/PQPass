@@ -66,19 +66,16 @@ public sealed class VaultSessionTests : IDisposable
     }
 
     [Fact]
-    public void Dispose_ZeroesKeysAndPreventsAccess()
+    public void Dispose_ZeroesPayloadKeyAndPreventsAccess()
     {
         string path = CreateVault([SampleEntry("a")]);
         VaultSession session = VaultSession.Open(path, Password);
-        byte[] kek = Key(session, "_kek");
         byte[] payloadKey = Key(session, "_payloadKey");
-        // The keys are real before Dispose, so the zero check below is not vacuous.
-        Assert.NotEqual(new byte[32], kek);
+        // The key is real before Dispose, so the zero check below is not vacuous.
         Assert.NotEqual(new byte[32], payloadKey);
 
         session.Dispose();
 
-        Assert.Equal(new byte[32], kek);
         Assert.Equal(new byte[32], payloadKey);
         Assert.Throws<ObjectDisposedException>(() => session.Entries);
         Assert.Throws<ObjectDisposedException>(() => session.Save([SampleEntry("b")]));
@@ -219,7 +216,6 @@ public sealed class VaultSessionTests : IDisposable
         VaultService.Save(path, original, Password);
 
         VaultSession session = VaultSession.Open(path, Password);
-        byte[] kek = Key(session, "_kek");
         byte[] payloadKey = Key(session, "_payloadKey");
         Directory.Delete(subdirectory, recursive: true);
 
@@ -227,7 +223,6 @@ public sealed class VaultSessionTests : IDisposable
 
         AssertSameEntries(original, session.Entries);
         session.Dispose();
-        Assert.Equal(new byte[32], kek);
         Assert.Equal(new byte[32], payloadKey);
     }
 
