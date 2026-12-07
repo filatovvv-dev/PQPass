@@ -1,3 +1,4 @@
+using System.Buffers.Binary;
 using System.Security.Cryptography;
 using System.Text;
 using PQPass.Core.Vault;
@@ -14,8 +15,6 @@ public sealed class VaultServiceTests : IDisposable
     // Offsets in a header written with the default profiles (ToR 6.2).
     private const int SaltOffset = 8 + 4 + 2 + 11; // magic, format_version, kdf_profile_len, "argon2id-v1"
     private const int MCostOffset = SaltOffset + 16;
-    private const int KdfProfileLastCharOffset = SaltOffset - 1;
-    private const int CipherProfileLastCharOffset = MCostOffset + 12 + 2 + 11 - 1; // m, t, p, cipher_profile_len, "aes-256-gcm"
 
     private readonly string _directory = Path.Combine(Path.GetTempPath(), "pqpass-tests-" + Guid.NewGuid().ToString("N"));
 
@@ -146,7 +145,7 @@ public sealed class VaultServiceTests : IDisposable
     }
 
     [Fact]
-    public void Open_TamperedPqcExtension_ThrowsCryptographicException()
+    public void Open_TamperedPqcExtension_ThrowsVaultFormatException()
     {
         string path = NewPath();
         VaultService.Create(path, Password);
@@ -156,20 +155,92 @@ public sealed class VaultServiceTests : IDisposable
         "noNe"u8.CopyTo(bytes.AsSpan(offset));
         File.WriteAllBytes(path, bytes);
 
-        Assert.ThrowsAny<CryptographicException>(() => VaultService.Open(path, Password));
+        // CR-006: an unknown profile is rejected before decryption, not by the GCM tag.
+        VaultFormatException ex = Assert.Throws<VaultFormatException>(() => VaultService.Open(path, Password));
+
+        Assert.Contains("pqc_extension", ex.Message);
+        Assert.Contains("noNe", ex.Message);
     }
 
-    // Profile names do not feed the key derivation, so only the AAD can detect a change in them.
-    [Theory]
-    [InlineData(KdfProfileLastCharOffset)]
-    [InlineData(CipherProfileLastCharOffset)]
-    public void Open_TamperedProfileName_ThrowsCryptographicException(int offset)
+    // With CR-006 no profile name can be changed to another valid one, so the AAD is checked here through
+    // extension_data: it does not feed the key derivation and the file stays structurally valid.
+    [Fact]
+    public void Open_TamperedExtensionData_ThrowsCryptographicException()
     {
         string path = NewPath();
         VaultService.Create(path, Password);
-        Tamper(path, offset);
+        byte[] bytes = File.ReadAllBytes(path);
+        int headerSize = ReadHeader(path).GetSerializedSize();
+        byte[] header = bytes[..headerSize];
+        byte[] ciphertext = bytes[headerSize..];
+        BinaryPrimitives.WriteUInt32LittleEndian(header.AsSpan(headerSize - 4), 3);
+        File.WriteAllBytes(path, [.. header, 0xA1, 0xA2, 0xA3, .. ciphertext]);
 
+        Assert.Equal(3, ReadHeader(path).ExtensionData.Length);
         Assert.ThrowsAny<CryptographicException>(() => VaultService.Open(path, Password));
+    }
+
+    // Group 6: CR-006 profile validation
+
+    [Fact]
+    public void Open_UnknownKdfProfile_ThrowsVaultFormatException()
+    {
+        VaultFormatException ex = OpenWithProfiles("scrypt-v1", "aes-256-gcm", "none");
+
+        Assert.Contains("kdf_profile", ex.Message);
+        Assert.Contains("scrypt-v1", ex.Message);
+    }
+
+    [Fact]
+    public void Open_UnknownCipherProfile_ThrowsVaultFormatException()
+    {
+        VaultFormatException ex = OpenWithProfiles("argon2id-v1", "aes-128-cbc", "none");
+
+        Assert.Contains("cipher_profile", ex.Message);
+        Assert.Contains("aes-128-cbc", ex.Message);
+    }
+
+    [Fact]
+    public void Open_UnknownPqcExtension_ThrowsVaultFormatException()
+    {
+        VaultFormatException ex = OpenWithProfiles("argon2id-v1", "aes-256-gcm", "ml-kem-768");
+
+        Assert.Contains("pqc_extension", ex.Message);
+        Assert.Contains("ml-kem-768", ex.Message);
+    }
+
+    [Fact]
+    public void Open_KnownProfiles_ProceedsToDecryption()
+    {
+        string path = NewPath();
+        WriteForgedVault(path, "argon2id-v1", "aes-256-gcm", "none", m: 16, t: 1, p: 1);
+
+        // The profiles are accepted, so the failure comes from the tag check.
+        Assert.ThrowsAny<CryptographicException>(() => VaultService.Open(path, Password));
+    }
+
+    [Fact]
+    public void Save_UnknownKdfProfile_ThrowsVaultFormatException()
+    {
+        string path = NewPath();
+        WriteForgedVault(path, "scrypt-v1", "aes-256-gcm", "none", m: 16, t: 1, p: 1);
+        byte[] before = File.ReadAllBytes(path);
+
+        VaultFormatException ex = Assert.Throws<VaultFormatException>(() => VaultService.Save(path, [], Password));
+
+        Assert.Contains("kdf_profile", ex.Message);
+        Assert.Equal(before, File.ReadAllBytes(path));
+        Assert.Equal(new[] { path }, Directory.GetFiles(_directory));
+    }
+
+    [Fact]
+    public void Open_ProfilesCheckedBeforeKdfBounds()
+    {
+        // Both the profile and m = 8 are invalid; the profile must be reported first.
+        VaultFormatException ex = OpenWithProfiles("unknown", "aes-256-gcm", "none", m: 8);
+
+        Assert.Contains("kdf_profile", ex.Message);
+        Assert.DoesNotContain("kdf_m_cost", ex.Message);
     }
 
     // Group 4: CR-001a bounds
@@ -339,10 +410,21 @@ public sealed class VaultServiceTests : IDisposable
     }
 
     // A header with the given KDF costs followed by 20 arbitrary bytes. It is not a real vault.
-    private void WriteForgedVault(string path, uint m, uint t, uint p)
+    private void WriteForgedVault(string path, uint m, uint t, uint p) =>
+        WriteForgedVault(path, "argon2id-v1", "aes-256-gcm", "none", m, t, p);
+
+    private void WriteForgedVault(string path, string kdfProfile, string cipherProfile, string pqcExtension, uint m, uint t, uint p)
     {
-        VaultHeader header = VaultHeader.CreateNew("argon2id-v1", new byte[16], m, t, p, "aes-256-gcm", "none", new byte[12]);
+        VaultHeader header = VaultHeader.CreateNew(kdfProfile, new byte[16], m, t, p, cipherProfile, pqcExtension, new byte[12]);
         File.WriteAllBytes(path, [.. header.Serialize(), .. new byte[20]]);
+    }
+
+    private VaultFormatException OpenWithProfiles(string kdfProfile, string cipherProfile, string pqcExtension, uint m = 262144)
+    {
+        string path = NewPath();
+        WriteForgedVault(path, kdfProfile, cipherProfile, pqcExtension, m, t: 3, p: 4);
+
+        return Assert.Throws<VaultFormatException>(() => VaultService.Open(path, Password));
     }
 
     private VaultFormatException OpenWithCosts(uint m, uint t, uint p)

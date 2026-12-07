@@ -70,6 +70,7 @@ public static class VaultService
         ArgumentNullException.ThrowIfNull(masterPassword);
 
         (VaultHeader header, byte[] ciphertext) = ReadFile(path);
+        ValidateProfiles(header);
         ValidateKdfBounds(header);
 
         byte[]? passwordBytes = null;
@@ -115,6 +116,7 @@ public static class VaultService
         ArgumentNullException.ThrowIfNull(masterPassword);
 
         VaultHeader existing = ReadHeader(path);
+        ValidateProfiles(existing);
         ValidateKdfBounds(existing);
 
         VaultHeader header = existing.WithPayloadNonce(RandomNumberGenerator.GetBytes(12));
@@ -198,6 +200,25 @@ public static class VaultService
     {
         using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
         return VaultHeader.ReadFrom(stream);
+    }
+
+    // CR-006: a file with an unknown profile is rejected before anything is derived or decrypted.
+    // This runs before ValidateKdfBounds: the bounds are only meaningful for the profile they belong to.
+    private static void ValidateProfiles(VaultHeader header)
+    {
+        CheckProfile("kdf_profile", header.KdfProfile, "argon2id-v1");
+        CheckProfile("cipher_profile", header.CipherProfile, "aes-256-gcm");
+        CheckProfile("pqc_extension", header.PqcExtension, "none");
+    }
+
+    private static void CheckProfile(string field, string actual, string expected)
+    {
+        if (!string.Equals(actual, expected, StringComparison.Ordinal))
+        {
+            // The value comes from the file and can be up to 65535 bytes long, so it is shortened.
+            string shown = actual.Length > 64 ? actual[..64] + "..." : actual;
+            throw new VaultFormatException($"{field} = '{shown}' is not supported; expected '{expected}'");
+        }
     }
 
     // CR-001a: runs before Argon2id, so a forged file cannot request huge memory or trivial cost.
