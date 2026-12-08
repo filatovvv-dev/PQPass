@@ -4,7 +4,8 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:vault="using:PQPass.Core.Vault">
 
-    <Grid Padding="16" RowSpacing="8">
+    <Grid x:Name="Root">
+    <Grid x:Name="ContentRoot" Padding="16" RowSpacing="8" IsEnabled="{x:Bind ViewModel.IsUnlocked, Mode=OneWay}">
         <!-- Window-wide shortcuts (KeePass style). They work wherever the focus is inside the window. -->
         <Grid.KeyboardAccelerators>
             <KeyboardAccelerator
@@ -53,6 +54,7 @@
                     Command="{x:Bind ViewModel.SaveCommand}"
                     Content="Сохранить"
                     Style="{StaticResource AccentButtonStyle}" />
+                <Button Command="{x:Bind ViewModel.OpenSettingsCommand}" Content="Настройки" />
             </StackPanel>
         </Grid>
 
@@ -131,5 +133,47 @@
             Grid.Row="4"
             Style="{StaticResource CaptionTextBlockStyle}"
             Text="{x:Bind ViewModel.StatusText, Mode=OneWay}" />
+    </Grid>
+
+    <!-- Lock screen (FR-006). It hides the window content; the entries are already cleared from memory. -->
+    <Grid
+        x:Name="LockOverlay"
+        Canvas.ZIndex="1000"
+        Background="{ThemeResource SolidBackgroundFillColorBaseBrush}"
+        Visibility="{x:Bind ViewModel.IsLocked, Mode=OneWay}">
+        <StackPanel
+            Width="360"
+            HorizontalAlignment="Center"
+            VerticalAlignment="Center"
+            Spacing="12">
+            <TextBlock
+                HorizontalAlignment="Center"
+                Style="{StaticResource SubtitleTextBlockStyle}"
+                Text="Хранилище заблокировано" />
+            <PasswordBox
+                x:Name="LockPasswordBox"
+                Header="Мастер-пароль"
+                KeyDown="LockPasswordBox_KeyDown"
+                PasswordChanged="LockPasswordBox_PasswordChanged" />
+            <InfoBar
+                IsClosable="False"
+                IsOpen="{x:Bind ViewModel.HasUnlockError, Mode=OneWay}"
+                Message="{x:Bind ViewModel.UnlockError, Mode=OneWay}"
+                Severity="Error" />
+            <StackPanel
+                HorizontalAlignment="Right"
+                Orientation="Horizontal"
+                Spacing="8">
+                <ProgressRing
+                    Width="24"
+                    Height="24"
+                    IsActive="{x:Bind ViewModel.IsUnlocking, Mode=OneWay}" />
+                <Button
+                    Command="{x:Bind ViewModel.UnlockCommand}"
+                    Content="Разблокировать"
+                    Style="{StaticResource AccentButtonStyle}" />
+            </StackPanel>
+        </StackPanel>
+    </Grid>
     </Grid>
 </Window>

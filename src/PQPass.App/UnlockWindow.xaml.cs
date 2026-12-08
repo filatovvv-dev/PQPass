@@ -6,6 +6,7 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 using PQPass.App.Services;
+using PQPass.App.Settings;
 using PQPass.App.ViewModels;
 using PQPass.Core.Vault;
 using Windows.Graphics;
@@ -19,10 +20,12 @@ public sealed partial class UnlockWindow : Window
     private const int WindowWidthDip = 500;
     private const int WindowHeightDip = 420;
 
+    private readonly ISettingsService _settings;
     private bool _focused;
 
-    public UnlockWindow()
+    public UnlockWindow(ISettingsService settings)
     {
+        _settings = settings;
         ViewModel = new UnlockViewModel(new WindowDialogs(this), OnUnlocked);
         InitializeComponent();
         ViewModel.PropertyChanged += OnViewModelPropertyChanged;
@@ -35,7 +38,7 @@ public sealed partial class UnlockWindow : Window
     // The session is not disposed here: the main window owns it from now on.
     private void OnUnlocked(VaultSession session, string vaultPath)
     {
-        var main = new MainWindow(session, vaultPath);
+        var main = new MainWindow(session, vaultPath, _settings);
         main.Activate();
         Close();
     }
