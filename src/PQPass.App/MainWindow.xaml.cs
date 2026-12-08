@@ -3,6 +3,7 @@ using System.Runtime.InteropServices;
 using Microsoft.UI;
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 using PQPass.App.Services;
 using PQPass.App.ViewModels;
@@ -19,6 +20,7 @@ public sealed partial class MainWindow : Window
     private const int WindowHeightDip = 600;
 
     private readonly VaultSession _session;
+    private readonly WinClipboardService _clipboard;
     private bool _allowClose;
     private bool _isConfirmingClose;
 
@@ -29,7 +31,8 @@ public sealed partial class MainWindow : Window
         _session = session;
 
         // Dialogs are bound to the window they belong to, so this window creates its own service.
-        ViewModel = new MainViewModel(session, new WindowDialogs(this), vaultPath);
+        _clipboard = new WinClipboardService(DispatcherQueue);
+        ViewModel = new MainViewModel(session, new WindowDialogs(this), _clipboard, vaultPath);
         InitializeComponent();
         Title = ViewModel.Title;
         ViewModel.PropertyChanged += OnViewModelPropertyChanged;
@@ -57,14 +60,42 @@ public sealed partial class MainWindow : Window
         }
     }
 
+    // A right click selects the entry under the pointer, so the context menu acts on what the user points at.
+    private void EntriesList_RightTapped(object sender, RightTappedRoutedEventArgs e)
+    {
+        if ((e.OriginalSource as FrameworkElement)?.DataContext is VaultEntry entry)
+        {
+            ViewModel.SelectedEntry = entry;
+        }
+    }
+
+    private void CopyPasswordAccelerator_Invoked(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args) =>
+        RunAccelerator(ViewModel.CopyPasswordCommand, args);
+
+    private void CopyUsernameAccelerator_Invoked(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args) =>
+        RunAccelerator(ViewModel.CopyUsernameCommand, args);
+
+    private void CopyUrlAccelerator_Invoked(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args) =>
+        RunAccelerator(ViewModel.CopyUrlCommand, args);
+
+    private static void RunAccelerator(System.Windows.Input.ICommand command, KeyboardAcceleratorInvokedEventArgs args)
+    {
+        args.Handled = true;
+        if (command.CanExecute(null))
+        {
+            command.Execute(null);
+        }
+    }
+
     // Closing cannot await, so it is cancelled first and the window is closed again once the user has decided.
     private void OnClosing(AppWindow sender, AppWindowClosingEventArgs args)
     {
-        if (_allowClose || !ViewModel.IsDirty)
+        if (_allowClose)
         {
             return;
         }
 
+        // Always cancelled first: the clipboard cleanup below is asynchronous and must finish before the window goes.
         args.Cancel = true;
 
         // A second click on X while the question is open must not start another one.
@@ -81,26 +112,39 @@ public sealed partial class MainWindow : Window
     {
         try
         {
-            DialogChoice choice = await new WindowDialogs(this).ConfirmWithCancelAsync(
-                "Закрыть хранилище",
-                "Сохранить изменения перед закрытием?",
-                "Да",
-                "Нет",
-                "Отмена");
-
-            if (choice == DialogChoice.Cancel)
+            if (ViewModel.IsDirty)
             {
-                return;
-            }
+                DialogChoice choice = await new WindowDialogs(this).ConfirmWithCancelAsync(
+                    "Закрыть хранилище",
+                    "Сохранить изменения перед закрытием?",
+                    "Да",
+                    "Нет",
+                    "Отмена");
 
-            if (choice == DialogChoice.Yes)
-            {
-                await ViewModel.SaveCommand.ExecuteAsync(null);
-                if (ViewModel.IsDirty)
+                if (choice == DialogChoice.Cancel)
                 {
-                    // The save failed (the error is shown in the window); do not lose the changes.
                     return;
                 }
+
+                if (choice == DialogChoice.Yes)
+                {
+                    await ViewModel.SaveCommand.ExecuteAsync(null);
+                    if (ViewModel.IsDirty)
+                    {
+                        // The save failed (the error is shown in the window); do not lose the changes.
+                        return;
+                    }
+                }
+            }
+
+            // CR-012: a secret we copied must not outlive the window (a foreign clipboard content is left alone).
+            try
+            {
+                await _clipboard.ClearOwnSecretAsync();
+            }
+            catch (Exception)
+            {
+                // The clipboard is busy; closing must still work.
             }
 
             _allowClose = true;
@@ -115,6 +159,7 @@ public sealed partial class MainWindow : Window
     // The session is disposed here, after the window is gone, so it cannot be disposed before saving.
     private void OnClosed(object sender, WindowEventArgs args)
     {
+        _clipboard.Dispose();
         _session.Dispose();
     }
 
