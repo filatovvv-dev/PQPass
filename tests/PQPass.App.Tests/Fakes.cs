@@ -27,6 +27,31 @@ internal sealed class FakeClipboardService : IClipboardService
     public Task ClearNowAsync() => Task.CompletedTask;
 }
 
+internal sealed class FakeSettingsService : ISettingsService
+{
+    public AppSettings Current { get; private set; } = new();
+
+    public List<AppSettings> Saved { get; } = [];
+
+    // When set, Save throws it (the settings file can be locked or read-only).
+    public Exception? ThrowOnSave { get; set; }
+
+    public void Load()
+    {
+    }
+
+    public void Save(AppSettings settings)
+    {
+        if (ThrowOnSave is not null)
+        {
+            throw ThrowOnSave;
+        }
+
+        Saved.Add(settings);
+        Current = settings.Clone();
+    }
+}
+
 internal sealed class FakeDialogService : IDialogService
 {
     public Task<string?> PickVaultToOpenAsync() => Task.FromResult<string?>(null);
