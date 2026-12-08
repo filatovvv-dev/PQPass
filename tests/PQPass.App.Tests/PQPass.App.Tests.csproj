@@ -30,6 +30,9 @@
     <Compile Include="..\..\src\PQPass.App\ViewModels\MainViewModel.cs" Link="Linked\MainViewModel.cs" />
     <Compile Include="..\..\src\PQPass.App\Services\IDialogService.cs" Link="Linked\IDialogService.cs" />
     <Compile Include="..\..\src\PQPass.App\Services\IClipboardService.cs" Link="Linked\IClipboardService.cs" />
+    <Compile Include="..\..\src\PQPass.App\Settings\AppSettings.cs" Link="Linked\AppSettings.cs" />
+    <Compile Include="..\..\src\PQPass.App\Settings\ISettingsService.cs" Link="Linked\ISettingsService.cs" />
+    <Compile Include="..\..\src\PQPass.App\Settings\FileSettingsService.cs" Link="Linked\FileSettingsService.cs" />
   </ItemGroup>
 
 </Project>

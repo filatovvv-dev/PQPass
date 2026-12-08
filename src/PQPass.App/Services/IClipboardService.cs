@@ -5,7 +5,8 @@ public interface IClipboardService
 {
     /// <summary>
     /// Puts <paramref name="secret"/> on the clipboard and schedules its removal after <paramref name="ttl"/>.
-    /// A newer call cancels the timer of the previous one.
+    /// A newer call cancels the timer of the previous one. <see cref="Timeout.InfiniteTimeSpan"/> means "never":
+    /// no timer is started (the secret is still removed when the window closes, CR-012b).
     /// </summary>
     Task SetSecretAsync(string secret, TimeSpan ttl);
 

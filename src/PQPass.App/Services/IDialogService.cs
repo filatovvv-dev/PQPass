@@ -1,3 +1,4 @@
+using PQPass.App.Settings;
 using PQPass.Core.Vault;
 
 namespace PQPass.App.Services;
@@ -30,4 +31,7 @@ public interface IDialogService
 
     /// <summary>Shows the entry editor. <paramref name="existing"/> is null to create a new entry; returns null if cancelled.</summary>
     Task<VaultEntry?> EditEntryAsync(VaultEntry? existing);
+
+    /// <summary>Shows the settings dialog for a copy of <paramref name="current"/>. Returns the new settings, or null if cancelled.</summary>
+    Task<AppSettings?> ShowSettingsAsync(AppSettings current);
 }

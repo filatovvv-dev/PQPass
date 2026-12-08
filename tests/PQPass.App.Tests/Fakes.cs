@@ -1,4 +1,5 @@
 using PQPass.App.Services;
+using PQPass.App.Settings;
 using PQPass.Core.Vault;
 
 namespace PQPass.App.Tests;
@@ -39,5 +40,13 @@ internal sealed class FakeDialogService : IDialogService
     public Task<DialogChoice> ConfirmWithCancelAsync(string title, string message, string yesText, string noText, string cancelText) =>
         Task.FromResult(DialogChoice.Cancel);
 
-    public Task<VaultEntry?> EditEntryAsync(VaultEntry? existing) => Task.FromResult<VaultEntry?>(null);
+    // What EditEntryAsync returns: null means "cancelled".
+    public VaultEntry? EditResult { get; set; }
+
+    // What ShowSettingsAsync returns: null means "cancelled".
+    public AppSettings? SettingsResult { get; set; }
+
+    public Task<VaultEntry?> EditEntryAsync(VaultEntry? existing) => Task.FromResult(EditResult);
+
+    public Task<AppSettings?> ShowSettingsAsync(AppSettings current) => Task.FromResult(SettingsResult);
 }
