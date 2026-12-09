@@ -23,3 +23,11 @@ jobs:
         run: dotnet build PQPass.sln --configuration Release --no-restore
       - name: Test
         run: dotnet test PQPass.sln --configuration Release --no-build --verbosity normal
+      - name: Build MSIX
+        run: dotnet build src/PQPass.Package/PQPass.Package.wapproj -c Release /p:GenerateAppxPackageOnBuild=true
+      - name: Upload MSIX
+        uses: actions/upload-artifact@v4
+        with:
+          name: PQPass-msix
+          path: src/PQPass.Package/AppPackages/
+          if-no-files-found: error
