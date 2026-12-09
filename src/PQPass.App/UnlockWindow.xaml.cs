@@ -23,11 +23,17 @@ public sealed partial class UnlockWindow : Window
     private readonly ISettingsService _settings;
     private bool _focused;
 
-    public UnlockWindow(ISettingsService settings)
+    /// <param name="initialVaultPath">A vault file to pre-fill (from a .kvault file association), or null.</param>
+    public UnlockWindow(ISettingsService settings, string? initialVaultPath = null)
     {
         _settings = settings;
         ViewModel = new UnlockViewModel(new WindowDialogs(this), OnUnlocked);
         InitializeComponent();
+        if (!string.IsNullOrEmpty(initialVaultPath))
+        {
+            ViewModel.VaultPath = initialVaultPath;
+        }
+
         ViewModel.PropertyChanged += OnViewModelPropertyChanged;
         Activated += OnFirstActivated;
         ConfigureWindow();
