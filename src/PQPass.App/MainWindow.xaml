@@ -5,7 +5,8 @@
     xmlns:vault="using:PQPass.Core.Vault">
 
     <Grid x:Name="Root">
-    <Grid x:Name="ContentRoot" Padding="16" RowSpacing="8" IsEnabled="{x:Bind ViewModel.IsUnlocked, Mode=OneWay}">
+    <!-- Collapsed while locked: collapsed elements get no pointer input, no focus and no shortcuts. -->
+    <Grid x:Name="ContentRoot" Padding="16" RowSpacing="8" Visibility="{x:Bind ViewModel.IsUnlocked, Mode=OneWay}">
         <!-- Window-wide shortcuts (KeePass style). They work wherever the focus is inside the window. -->
         <Grid.KeyboardAccelerators>
             <KeyboardAccelerator
