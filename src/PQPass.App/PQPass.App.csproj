@@ -34,4 +34,12 @@
     <ProjectReference Include="..\PQPass.Core\PQPass.Core.csproj" />
   </ItemGroup>
 
+  <Target Name="CopyPriToPublish" AfterTargets="Publish">
+    <ItemGroup>
+      <PriFile Include="$(OutputPath)$(TargetName).pri" />
+      <PriFile Include="$(OutputPath)$(TargetName).pri.xml" Condition="Exists('$(OutputPath)$(TargetName).pri.xml')" />
+    </ItemGroup>
+    <Copy SourceFiles="@(PriFile)" DestinationFolder="$(PublishDir)" SkipUnchangedFiles="true" />
+  </Target>
+
 </Project>
