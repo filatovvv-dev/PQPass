@@ -14,7 +14,6 @@
     <TargetPlatformVersion>10.0.26100.0</TargetPlatformVersion>
     <TargetPlatformMinVersion>10.0.22621.0</TargetPlatformMinVersion>
     <DefaultLanguage>ru-RU</DefaultLanguage>
-    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
     <EntryPointProjectUniqueName>..\PQPass.App\PQPass.App.csproj</EntryPointProjectUniqueName>
     <GenerateAppxPackageOnBuild>true</GenerateAppxPackageOnBuild>
     <!-- Dev build: the package is not signed. A signed package is needed to install it (see README). -->
