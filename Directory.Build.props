@@ -1,0 +1,12 @@
+<Project>
+
+  <!--
+    The MSIX packaging build (src/PQPass.Package) compiles PQPass.Core for win-x64 because PQPass.App is
+    self-contained. Without this line the restore of PQPass.Core has no win-x64 target and the package
+    build fails with NETSDK1047. It only adds a restore target; Core stays a plain net10.0 library.
+  -->
+  <PropertyGroup Condition="'$(MSBuildProjectName)' == 'PQPass.Core'">
+    <RuntimeIdentifiers>win-x64</RuntimeIdentifiers>
+  </PropertyGroup>
+
+</Project>
