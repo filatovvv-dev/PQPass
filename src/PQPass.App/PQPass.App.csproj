@@ -5,7 +5,8 @@
     <OutputType>WinExe</OutputType>
     <RootNamespace>PQPass.App</RootNamespace>
     <UseWinUI>true</UseWinUI>
-    <WindowsPackageType>None</WindowsPackageType>
+    <WindowsPackageType>MSIX</WindowsPackageType>
+    <PublishTrimmed>false</PublishTrimmed>
     <WindowsAppSDKSelfContained>true</WindowsAppSDKSelfContained>
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
     <!-- The .NET runtime is bundled too, so the app starts on a machine without .NET installed. -->
