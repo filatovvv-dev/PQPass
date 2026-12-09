@@ -23,8 +23,10 @@ jobs:
         run: dotnet build PQPass.sln --configuration Release --no-restore
       - name: Test
         run: dotnet test PQPass.sln --configuration Release --no-build --verbosity normal
+      # The packaging project (.wapproj) needs the Visual Studio MSBuild: "dotnet build" cannot import its targets.
+      - uses: microsoft/setup-msbuild@v2
       - name: Build MSIX
-        run: dotnet build src/PQPass.Package/PQPass.Package.wapproj -c Release /p:GenerateAppxPackageOnBuild=true
+        run: msbuild src/PQPass.Package/PQPass.Package.wapproj /restore /p:Configuration=Release /p:Platform=x64 /p:GenerateAppxPackageOnBuild=true
       - name: Upload MSIX
         uses: actions/upload-artifact@v4
         with:
