@@ -2,7 +2,6 @@ using System.Runtime.InteropServices;
 using Microsoft.UI.Xaml;
 using Microsoft.Windows.AppLifecycle;
 using PQPass.App.Settings;
-using Windows.ApplicationModel.Activation;
 
 namespace PQPass.App;
 
@@ -34,7 +33,7 @@ public partial class App : Application
         {
             AppActivationArguments activation = AppInstance.GetCurrent().GetActivatedEventArgs();
             if (activation.Kind == ExtendedActivationKind.File
-                && activation.Data is IFileActivatedEventArgs fileArgs
+                && activation.Data is Windows.ApplicationModel.Activation.IFileActivatedEventArgs fileArgs
                 && fileArgs.Files.Count > 0)
             {
                 string path = fileArgs.Files[0].Path;
