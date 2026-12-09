@@ -33,4 +33,12 @@
     <ProjectReference Include="..\PQPass.Core\PQPass.Core.csproj" />
   </ItemGroup>
 
+  <Target Name="IncludePriInPublish" AfterTargets="ComputeFilesToPublish">
+    <ItemGroup>
+      <ResolvedFileToPublish Include="$(IntermediateOutputPath)$(TargetName).pri">
+        <RelativePath>$(TargetName).pri</RelativePath>
+      </ResolvedFileToPublish>
+    </ItemGroup>
+  </Target>
+
 </Project>
