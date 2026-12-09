@@ -27,6 +27,17 @@ jobs:
       - uses: microsoft/setup-msbuild@v2
       - name: Build MSIX
         run: msbuild src/PQPass.Package/PQPass.Package.wapproj /restore /p:Configuration=Release /p:Platform=x64 /p:GenerateAppxPackageOnBuild=true
+      # Runs the signing script on a copy in the temp folder, so the key and the signed copy never reach the artifact.
+      - name: Check MSIX signing script
+        shell: pwsh
+        run: |
+          $msix = Get-ChildItem src/PQPass.Package/AppPackages -Recurse -Filter *.msix |
+            Where-Object { $_.FullName -notmatch 'Dependencies' } |
+            Select-Object -First 1
+          $copy = Join-Path $env:RUNNER_TEMP 'sign-check.msix'
+          Copy-Item $msix.FullName $copy
+          ./tools/sign-msix.ps1 -MsixPath $copy -CertPath (Join-Path $env:RUNNER_TEMP 'PQPassDev.pfx')
+          if (-not (Test-Path (Join-Path $env:RUNNER_TEMP 'PQPassDev.cer'))) { throw 'The .cer file was not created.' }
       - name: Upload MSIX
         uses: actions/upload-artifact@v4
         with:
