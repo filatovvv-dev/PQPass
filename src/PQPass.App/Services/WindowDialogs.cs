@@ -1,5 +1,7 @@
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Input;
+using PQPass.App.Settings;
 using PQPass.App.Views;
 using PQPass.Core.Vault;
 using Windows.Storage.Pickers;
@@ -11,7 +13,13 @@ namespace PQPass.App.Services;
 public sealed class WindowDialogs : IDialogService
 {
     private readonly Window _window;
-    private bool _dialogOpen;
+    private ContentDialog? _current;
+
+    /// <summary>
+    /// Raised when the user does something inside an open dialog. Dialogs live in their own popup, so the
+    /// window's own input handlers do not see this activity, and the idle timer must be told about it.
+    /// </summary>
+    public event Action? UserActivity;
 
     public WindowDialogs(Window window)
     {
@@ -89,15 +97,30 @@ public sealed class WindowDialogs : IDialogService
         return result == ContentDialogResult.Primary ? dialog.Result : null;
     }
 
+    public async Task<AppSettings?> ShowSettingsAsync(AppSettings current)
+    {
+        var dialog = new SettingsDialog(current);
+        ContentDialogResult result = await ShowDialogAsync(dialog);
+        return result == ContentDialogResult.Primary ? dialog.Result : null;
+    }
+
+    /// <summary>Closes the open dialog, if any, as if the user had dismissed it (used when the vault is locked).</summary>
+    public void CloseOpenDialog() => _current?.Hide();
+
     // A window can show only one ContentDialog at a time; a second request is treated as "closed without a choice".
     private async Task<ContentDialogResult> ShowDialogAsync(ContentDialog dialog)
     {
-        if (_dialogOpen)
+        if (_current is not null)
         {
             return ContentDialogResult.None;
         }
 
-        _dialogOpen = true;
+        _current = dialog;
+        var keyHandler = new KeyEventHandler((_, _) => UserActivity?.Invoke());
+        var pointerHandler = new PointerEventHandler((_, _) => UserActivity?.Invoke());
+        dialog.AddHandler(UIElement.KeyDownEvent, keyHandler, handledEventsToo: true);
+        dialog.AddHandler(UIElement.PointerPressedEvent, pointerHandler, handledEventsToo: true);
+        dialog.AddHandler(UIElement.PointerMovedEvent, pointerHandler, handledEventsToo: true);
         try
         {
             dialog.XamlRoot = _window.Content.XamlRoot;
@@ -105,7 +128,10 @@ public sealed class WindowDialogs : IDialogService
         }
         finally
         {
-            _dialogOpen = false;
+            dialog.RemoveHandler(UIElement.KeyDownEvent, keyHandler);
+            dialog.RemoveHandler(UIElement.PointerPressedEvent, pointerHandler);
+            dialog.RemoveHandler(UIElement.PointerMovedEvent, pointerHandler);
+            _current = null;
         }
     }
 }

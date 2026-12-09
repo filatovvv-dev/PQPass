@@ -31,7 +31,11 @@ public sealed class WinClipboardService : IClipboardService, IDisposable
         _cts = cts;
         _lastSecret = secret;
 
-        _ = ScheduleClearAsync(secret, ttl, cts.Token);
+        if (ttl > TimeSpan.Zero && ttl != Timeout.InfiniteTimeSpan)
+        {
+            _ = ScheduleClearAsync(secret, ttl, cts.Token);
+        }
+
         return Task.CompletedTask;
     }
 

@@ -1,4 +1,5 @@
 using Microsoft.UI.Xaml;
+using PQPass.App.Settings;
 
 namespace PQPass.App;
 
@@ -14,7 +15,11 @@ public partial class App : Application
 
     protected override void OnLaunched(LaunchActivatedEventArgs args)
     {
-        _window = new UnlockWindow();
+        // A missing or damaged settings file gives the defaults; it never stops the app.
+        var settings = new FileSettingsService();
+        settings.Load();
+
+        _window = new UnlockWindow(settings);
         _window.Activate();
     }
 }

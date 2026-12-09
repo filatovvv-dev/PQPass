@@ -1,21 +1,31 @@
 using System.Collections.ObjectModel;
+using System.Security.Cryptography;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using PQPass.App.Services;
+using PQPass.App.Settings;
 using PQPass.Core.Vault;
 
 namespace PQPass.App.ViewModels;
 
 /// <summary>
-/// State and commands of the main window. The entries live here while the window is open;
-/// <see cref="VaultSession.Save"/> writes them to the file. The view model does not own the session.
+/// State and commands of the main window. The entries live here while the vault is unlocked;
+/// <see cref="VaultSession.Save"/> writes them to the file. The view model owns the session: it disposes it
+/// when the vault is locked (FR-006) and in <see cref="Dispose"/>, and opens a new one on unlock.
 /// </summary>
-public sealed partial class MainViewModel : ObservableObject
+public sealed partial class MainViewModel : ObservableObject, IDisposable
 {
-    private readonly VaultSession _session;
     private readonly IDialogService _dialogs;
     private readonly IClipboardService _clipboard;
+    private readonly ISettingsService _settings;
+    private readonly string _vaultPath;
     private readonly string _fileName;
+
+    // Null while the vault is locked.
+    private VaultSession? _session;
+
+    // True when the last lock saved unsaved changes by itself; the user is told after unlocking.
+    private bool _autoSavedOnLock;
 
     // Incremented on every notification, so an old auto-close timer cannot hide a newer message.
     private long _notificationId;
@@ -23,20 +33,27 @@ public sealed partial class MainViewModel : ObservableObject
     // Incremented on every change, so a change made while a save is running keeps the vault dirty.
     private long _version;
 
-    /// <summary>How long a copied value stays on the clipboard (FR-005 default).</summary>
-    public static readonly TimeSpan ClipboardTimeout = TimeSpan.FromSeconds(30);
-
     private static readonly TimeSpan NotificationDuration = TimeSpan.FromSeconds(3);
 
-    public MainViewModel(VaultSession session, IDialogService dialogs, IClipboardService clipboard, string vaultPath)
+    /// <param name="session">The unlocked session. The view model takes ownership.</param>
+    /// <param name="vaultPath">The vault file; it is needed to open the vault again after an auto-lock.</param>
+    public MainViewModel(
+        VaultSession session,
+        IDialogService dialogs,
+        IClipboardService clipboard,
+        ISettingsService settings,
+        string vaultPath)
     {
         _session = session;
         _dialogs = dialogs;
         _clipboard = clipboard;
+        _settings = settings;
+        _vaultPath = vaultPath;
         _fileName = Path.GetFileName(vaultPath);
         Entries = new ObservableCollection<VaultEntry>(session.Entries);
         FilteredEntries = [];
         SearchText = "";
+        UnlockPassword = "";
         ApplyFilter();
     }
 
@@ -72,6 +89,41 @@ public sealed partial class MainViewModel : ObservableObject
     public partial string? ErrorMessage { get; set; }
 
     public bool HasError => ErrorMessage is not null;
+
+    /// <summary>True while the vault is locked: the session is closed and the entries are gone from memory.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsUnlocked))]
+    [NotifyCanExecuteChangedFor(nameof(SaveCommand))]
+    public partial bool IsLocked { get; set; }
+
+    public bool IsUnlocked => !IsLocked;
+
+    /// <summary>The master password typed on the lock screen. It is cleared after every attempt.</summary>
+    [ObservableProperty]
+    public partial string UnlockPassword { get; set; }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasUnlockError))]
+    public partial string? UnlockError { get; set; }
+
+    public bool HasUnlockError => UnlockError is not null;
+
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(UnlockCommand))]
+    public partial bool IsUnlocking { get; set; }
+
+    /// <summary>Raised after the settings were changed in the dialog, so the window can restart its timers.</summary>
+    public event EventHandler? SettingsChanged;
+
+    /// <summary>How long a copied value stays on the clipboard; <see cref="Timeout.InfiniteTimeSpan"/> means never.</summary>
+    public TimeSpan ClipboardTimeout => _settings.Current.BufferTimeoutSeconds > 0
+        ? TimeSpan.FromSeconds(_settings.Current.BufferTimeoutSeconds)
+        : Timeout.InfiniteTimeSpan;
+
+    /// <summary>The idle time until the vault is locked, or null if auto-lock is off.</summary>
+    public TimeSpan? AutoLockTimeout => _settings.Current.AutoLockTimeoutMinutes > 0
+        ? TimeSpan.FromMinutes(_settings.Current.AutoLockTimeoutMinutes)
+        : null;
 
     /// <summary>A short success message (for example, "copied"); it hides itself after a few seconds.</summary>
     [ObservableProperty]
@@ -158,6 +210,12 @@ public sealed partial class MainViewModel : ObservableObject
     [RelayCommand(CanExecute = nameof(CanSave))]
     private async Task Save()
     {
+        VaultSession? session = _session;
+        if (session is null)
+        {
+            return;
+        }
+
         IsSaving = true;
         ErrorMessage = null;
         long savedVersion = _version;
@@ -165,7 +223,7 @@ public sealed partial class MainViewModel : ObservableObject
         {
             // A snapshot: the user can still edit the collection while the file is being written.
             List<VaultEntry> snapshot = [.. Entries];
-            await Task.Run(() => _session.Save(snapshot));
+            await Task.Run(() => session.Save(snapshot));
             IsDirty = _version != savedVersion;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ObjectDisposedException)
@@ -187,6 +245,139 @@ public sealed partial class MainViewModel : ObservableObject
     [RelayCommand(CanExecute = nameof(HasSelection))]
     private Task CopyUrl() => CopyAsync(SelectedEntry?.Url, "URL");
 
+    [RelayCommand]
+    private async Task OpenSettings()
+    {
+        AppSettings? updated = await _dialogs.ShowSettingsAsync(_settings.Current.Clone());
+        if (updated is null)
+        {
+            return;
+        }
+
+        try
+        {
+            _settings.Save(updated);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            ErrorMessage = $"Не удалось сохранить настройки: {ex.Message}";
+            return;
+        }
+
+        SettingsChanged?.Invoke(this, EventArgs.Empty);
+    }
+
+    /// <summary>
+    /// Locks the vault (FR-006): unsaved changes are saved first, without a dialog, then the session is disposed
+    /// (its keys are zeroed) and the entries are dropped. If the save fails the vault stays unlocked, because
+    /// locking would lose the changes.
+    /// </summary>
+    /// <returns>True if the vault is locked now.</returns>
+    public async Task<bool> LockAsync()
+    {
+        if (IsLocked)
+        {
+            return true;
+        }
+
+        while (IsSaving)
+        {
+            await Task.Delay(50);
+        }
+
+        bool saved = false;
+        if (IsDirty)
+        {
+            await SaveCommand.ExecuteAsync(null);
+            if (IsDirty)
+            {
+                return false;
+            }
+
+            saved = true;
+        }
+
+        _autoSavedOnLock = saved;
+        SelectedEntry = null;
+        SearchText = "";
+        Entries.Clear();
+        ApplyFilter();
+        _session?.Dispose();
+        _session = null;
+        NotificationMessage = null;
+        ErrorMessage = null;
+        UnlockError = null;
+        UnlockPassword = "";
+        IsLocked = true;
+        return true;
+    }
+
+    [RelayCommand(CanExecute = nameof(CanUnlock))]
+    private async Task Unlock()
+    {
+        string password = UnlockPassword;
+        if (password.Length == 0)
+        {
+            UnlockError = "Введите мастер-пароль";
+            return;
+        }
+
+        IsUnlocking = true;
+        UnlockError = null;
+        try
+        {
+            // Argon2id takes a second or two, so it runs off the UI thread.
+            VaultSession session = await Task.Run(() => VaultSession.Open(_vaultPath, password));
+
+            _session = session;
+            foreach (VaultEntry entry in session.Entries)
+            {
+                Entries.Add(entry);
+            }
+
+            _version++;
+            IsDirty = false;
+            ApplyFilter();
+            IsLocked = false;
+
+            if (_autoSavedOnLock)
+            {
+                _autoSavedOnLock = false;
+                Notify("Изменения были сохранены автоматически при блокировке");
+            }
+        }
+        catch (CryptographicException)
+        {
+            UnlockError = "Неверный мастер-пароль или файл повреждён";
+        }
+        catch (VaultFormatException ex)
+        {
+            UnlockError = $"Файл не является хранилищем PQPass или использует неподдерживаемый формат: {ex.Message}";
+        }
+        catch (FileNotFoundException)
+        {
+            UnlockError = $"Файл не найден: {_vaultPath}";
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            UnlockError = $"Не удалось прочитать файл: {ex.Message}";
+        }
+        finally
+        {
+            IsUnlocking = false;
+            UnlockPassword = "";
+        }
+    }
+
+    private bool CanUnlock() => !IsUnlocking;
+
+    /// <summary>Disposes the session, zeroing its keys. The window calls this when it is closed.</summary>
+    public void Dispose()
+    {
+        _session?.Dispose();
+        _session = null;
+    }
+
     // The value is never logged or shown; only the field name appears in messages.
     private async Task CopyAsync(string? value, string fieldName)
     {
@@ -196,9 +387,10 @@ public sealed partial class MainViewModel : ObservableObject
             return;
         }
 
+        TimeSpan timeout = ClipboardTimeout;
         try
         {
-            await _clipboard.SetSecretAsync(value, ClipboardTimeout);
+            await _clipboard.SetSecretAsync(value, timeout);
         }
         catch (Exception ex)
         {
@@ -207,7 +399,9 @@ public sealed partial class MainViewModel : ObservableObject
         }
 
         ErrorMessage = null;
-        Notify($"{fieldName} скопирован. Будет очищен через {(int)ClipboardTimeout.TotalSeconds} секунд");
+        Notify(timeout == Timeout.InfiniteTimeSpan
+            ? $"{fieldName} скопирован. Автоочистка отключена: буфер очистится при закрытии окна"
+            : $"{fieldName} скопирован. Будет очищен через {(int)timeout.TotalSeconds} секунд");
     }
 
     private void Notify(string message)
@@ -228,7 +422,7 @@ public sealed partial class MainViewModel : ObservableObject
 
     private bool HasSelection() => SelectedEntry is not null;
 
-    private bool CanSave() => IsDirty && !IsSaving;
+    private bool CanSave() => IsDirty && !IsSaving && !IsLocked;
 
     private int IndexOfId(string id)
     {

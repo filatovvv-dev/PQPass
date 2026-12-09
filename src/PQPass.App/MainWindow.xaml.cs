@@ -1,11 +1,13 @@
 using System.ComponentModel;
 using System.Runtime.InteropServices;
 using Microsoft.UI;
+using Microsoft.UI.Dispatching;
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 using PQPass.App.Services;
+using PQPass.App.Settings;
 using PQPass.App.ViewModels;
 using PQPass.Core.Vault;
 using Windows.Graphics;
@@ -19,24 +21,37 @@ public sealed partial class MainWindow : Window
     private const int WindowWidthDip = 900;
     private const int WindowHeightDip = 600;
 
-    private readonly VaultSession _session;
     private readonly WinClipboardService _clipboard;
+    private readonly WindowDialogs _dialogs;
+    private readonly DispatcherQueueTimer _idleTimer;
     private bool _allowClose;
     private bool _isConfirmingClose;
+    private bool _isLocking;
 
     /// <param name="session">The unlocked session. The window takes ownership.</param>
-    /// <param name="vaultPath">The vault file, shown in the title.</param>
-    public MainWindow(VaultSession session, string vaultPath)
+    /// <param name="vaultPath">The vault file; it is shown in the title and used to unlock the vault again.</param>
+    /// <param name="settings">The loaded application settings.</param>
+    public MainWindow(VaultSession session, string vaultPath, ISettingsService settings)
     {
-        _session = session;
-
         // Dialogs are bound to the window they belong to, so this window creates its own service.
+        _dialogs = new WindowDialogs(this);
         _clipboard = new WinClipboardService(DispatcherQueue);
-        ViewModel = new MainViewModel(session, new WindowDialogs(this), _clipboard, vaultPath);
+        ViewModel = new MainViewModel(session, _dialogs, _clipboard, settings, vaultPath);
         InitializeComponent();
         Title = ViewModel.Title;
         ViewModel.PropertyChanged += OnViewModelPropertyChanged;
+        ViewModel.SettingsChanged += (_, _) => RestartIdleTimer();
         ConfigureWindow();
+
+        // Idle timer (FR-006). handledEventsToo: a TextBox marks key events as handled, and typing is activity too.
+        _idleTimer = DispatcherQueue.CreateTimer();
+        _idleTimer.IsRepeating = false;
+        _idleTimer.Tick += (_, _) => _ = LockAsync();
+        Root.AddHandler(UIElement.PointerMovedEvent, new PointerEventHandler((_, _) => RestartIdleTimer()), true);
+        Root.AddHandler(UIElement.PointerPressedEvent, new PointerEventHandler((_, _) => RestartIdleTimer()), true);
+        Root.AddHandler(UIElement.KeyDownEvent, new KeyEventHandler((_, _) => RestartIdleTimer()), true);
+        _dialogs.UserActivity += RestartIdleTimer;
+        RestartIdleTimer();
 
         AppWindow.Closing += OnClosing;
         Closed += OnClosed;
@@ -46,9 +61,80 @@ public sealed partial class MainWindow : Window
 
     private void OnViewModelPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (e.PropertyName == nameof(MainViewModel.Title))
+        switch (e.PropertyName)
         {
-            Title = ViewModel.Title;
+            case nameof(MainViewModel.Title):
+                Title = ViewModel.Title;
+                break;
+
+            case nameof(MainViewModel.IsLocked) when ViewModel.IsLocked:
+                _idleTimer.Stop();
+                DispatcherQueue.TryEnqueue(DispatcherQueuePriority.Low, () => LockPasswordBox.Focus(FocusState.Programmatic));
+                break;
+
+            case nameof(MainViewModel.IsLocked):
+                LockPasswordBox.Password = "";
+                RestartIdleTimer();
+                break;
+
+            // The view model clears the password after each attempt; the box must be cleared too.
+            case nameof(MainViewModel.UnlockPassword) when ViewModel.UnlockPassword.Length == 0:
+                LockPasswordBox.Password = "";
+                break;
+        }
+    }
+
+    // Every user action starts the countdown again; with auto-lock off (or while locked) no timer runs.
+    private void RestartIdleTimer()
+    {
+        _idleTimer.Stop();
+        if (ViewModel.IsLocked)
+        {
+            return;
+        }
+
+        if (ViewModel.AutoLockTimeout is { } timeout)
+        {
+            _idleTimer.Interval = timeout;
+            _idleTimer.Start();
+        }
+    }
+
+    // A dialog with secrets in it would stay on top of the lock screen, so it is closed first.
+    // If the unsaved changes cannot be saved the vault stays unlocked: locking would lose them.
+    private async Task LockAsync()
+    {
+        if (ViewModel.IsLocked || _isLocking)
+        {
+            return;
+        }
+
+        _isLocking = true;
+        try
+        {
+            _dialogs.CloseOpenDialog();
+            if (!await ViewModel.LockAsync())
+            {
+                RestartIdleTimer();
+            }
+        }
+        finally
+        {
+            _isLocking = false;
+        }
+    }
+
+    private void LockPasswordBox_PasswordChanged(object sender, RoutedEventArgs e)
+    {
+        ViewModel.UnlockPassword = LockPasswordBox.Password;
+    }
+
+    private void LockPasswordBox_KeyDown(object sender, KeyRoutedEventArgs e)
+    {
+        if (e.Key == Windows.System.VirtualKey.Enter && ViewModel.UnlockCommand.CanExecute(null))
+        {
+            e.Handled = true;
+            ViewModel.UnlockCommand.Execute(null);
         }
     }
 
@@ -114,7 +200,7 @@ public sealed partial class MainWindow : Window
         {
             if (ViewModel.IsDirty)
             {
-                DialogChoice choice = await new WindowDialogs(this).ConfirmWithCancelAsync(
+                DialogChoice choice = await _dialogs.ConfirmWithCancelAsync(
                     "Закрыть хранилище",
                     "Сохранить изменения перед закрытием?",
                     "Да",
@@ -159,8 +245,9 @@ public sealed partial class MainWindow : Window
     // The session is disposed here, after the window is gone, so it cannot be disposed before saving.
     private void OnClosed(object sender, WindowEventArgs args)
     {
+        _idleTimer.Stop();
         _clipboard.Dispose();
-        _session.Dispose();
+        ViewModel.Dispose();
     }
 
     // Resizable window of about 900x600 DIP, centered on the display.
