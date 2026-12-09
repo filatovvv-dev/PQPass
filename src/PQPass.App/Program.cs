@@ -1,5 +1,7 @@
 using Microsoft.UI.Dispatching;
+using System.Runtime.InteropServices;
 using Microsoft.UI.Xaml;
+using Microsoft.Windows.AppLifecycle;
 
 namespace PQPass.App;
 
@@ -13,6 +15,15 @@ public static class Program
     public static void Main()
     {
         WinRT.ComWrappersSupport.InitializeComWrappers();
+
+        // Only one instance runs at a time: a second one tells the user and exits before any UI is created.
+        AppInstance instance = AppInstance.FindOrRegisterForKey("PQPass");
+        if (!instance.IsCurrent)
+        {
+            _ = MessageBoxW(IntPtr.Zero, "PQPass уже запущен.", "PQPass", MbOk | MbIconInformation);
+            return;
+        }
+
         Application.Start(callbackParams =>
         {
             var context = new DispatcherQueueSynchronizationContext(DispatcherQueue.GetForCurrentThread());
@@ -20,4 +31,10 @@ public static class Program
             _ = new App();
         });
     }
+
+    private const uint MbOk = 0x0;
+    private const uint MbIconInformation = 0x40;
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    private static extern int MessageBoxW(IntPtr hWnd, string text, string caption, uint type);
 }
