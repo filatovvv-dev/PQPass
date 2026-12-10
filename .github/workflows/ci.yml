@@ -25,6 +25,29 @@ jobs:
         run: dotnet test PQPass.sln --configuration Release --no-build --verbosity normal
       - name: Build MSIX
         run: dotnet publish src/PQPass.App/PQPass.App.csproj --configuration Release -p:GenerateAppxPackageOnBuild=true -p:AppxPackageSigningEnabled=false
+      # The package must contain the app and its manifest, and must not depend on a separately installed Windows App Runtime.
+      - name: Inspect MSIX
+        shell: pwsh
+        run: |
+          Add-Type -AssemblyName System.IO.Compression.FileSystem
+          $msix = Get-ChildItem src/PQPass.App/AppPackages -Recurse -Filter *.msix |
+            Where-Object { $_.FullName -notmatch 'Dependencies' } |
+            Select-Object -First 1
+          Write-Host "Package: $($msix.FullName) ($([math]::Round($msix.Length / 1MB)) MB)"
+          $zip = [System.IO.Compression.ZipFile]::OpenRead($msix.FullName)
+          try {
+            $names = @($zip.Entries | ForEach-Object { $_.FullName })
+            Write-Host "Entries: $($names.Count)"
+            foreach ($required in 'PQPass.App.exe', 'AppxManifest.xml') {
+              if ($names -notcontains $required) { throw "The package has no $required" }
+            }
+            $reader = New-Object System.IO.StreamReader($zip.GetEntry('AppxManifest.xml').Open())
+            $manifest = $reader.ReadToEnd()
+            $reader.Dispose()
+            Write-Host $manifest
+            if ($manifest -match 'Microsoft\.WindowsAppRuntime') { throw 'The package depends on the Windows App Runtime framework package.' }
+          }
+          finally { $zip.Dispose() }
       # Runs the signing script on a copy in the temp folder, so the key and the signed copy never reach the artifact.
       - name: Check MSIX signing script
         shell: pwsh
