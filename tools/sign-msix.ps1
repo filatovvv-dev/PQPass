@@ -1,4 +1,4 @@
-﻿<#
+<#
 .SYNOPSIS
     Signs a PQPass .msix with a self-signed development certificate (CN=PQPassDev).
 
@@ -19,7 +19,7 @@
     The password of the .pfx. The default is a well-known development value.
 
 .EXAMPLE
-    .\tools\sign-msix.ps1 -MsixPath .\PQPass.App_1.0.0.0_x64.msix
+    .\tools\sign-msix.ps1 -MsixPath .\PQPass.Package_1.0.0.0_x64.msix
 #>
 [CmdletBinding()]
 param(
@@ -34,22 +34,25 @@ param(
 $ErrorActionPreference = 'Stop'
 
 if (-not (Test-Path -LiteralPath $MsixPath)) {
-    throw "Файл пакета не найден: $MsixPath"
+    throw "Package file not found: $MsixPath"
 }
 
 $securePassword = ConvertTo-SecureString -String $CertPassword -AsPlainText -Force
 $cerPath = [System.IO.Path]::ChangeExtension($CertPath, ".cer")
 
 # 1. The certificate: create it once, then reuse the .pfx.
+#    CodeSigningCert adds the Code Signing EKU automatically, so it works on Windows PowerShell 5.1,
+#    where "-Type Custom -TextExtension" can fail with CRYPT_E_UNKNOWN_ALGO.
 if (-not (Test-Path -LiteralPath $CertPath)) {
-    Write-Host "Создаю самоподписанный сертификат CN=PQPassDev..."
+    Write-Host "Creating self-signed certificate CN=PQPassDev..."
     $cert = New-SelfSignedCertificate `
-        -Type Custom `
+        -Type CodeSigningCert `
         -Subject "CN=PQPassDev" `
         -KeyUsage DigitalSignature `
+        -KeyAlgorithm RSA `
+        -KeyLength 2048 `
         -FriendlyName "PQPass Dev" `
-        -CertStoreLocation "Cert:\CurrentUser\My" `
-        -TextExtension @("2.5.29.37={text}1.3.6.1.5.5.7.3.3", "2.5.29.19={text}")
+        -CertStoreLocation "Cert:\CurrentUser\My"
 
     try {
         Export-PfxCertificate -Cert $cert -FilePath $CertPath -Password $securePassword | Out-Null
@@ -82,21 +85,21 @@ else {
 }
 
 if (-not $signtool) {
-    throw "signtool.exe не найден. Установите Windows SDK (компонент 'Signing Tools for Desktop Apps') или Visual Studio."
+    throw "signtool.exe not found. Install Windows SDK (component 'Signing Tools for Desktop Apps') or Visual Studio."
 }
 
 # 3. Sign.
-Write-Host "Подписываю $MsixPath ..."
+Write-Host "Signing $MsixPath ..."
 & $signtool sign /fd SHA256 /f $CertPath /p $CertPassword $MsixPath
 if ($LASTEXITCODE -ne 0) {
-    throw "signtool завершился с кодом $LASTEXITCODE"
+    throw "signtool failed with exit code $LASTEXITCODE"
 }
 
 # 4. What to do next.
 $cerFull = (Resolve-Path -LiteralPath $cerPath).Path
 Write-Host ""
-Write-Host "Готово: пакет подписан." -ForegroundColor Green
-Write-Host "Сертификат (только открытая часть): $cerFull"
+Write-Host "Success: package signed." -ForegroundColor Green
+Write-Host "Certificate (public part only): $cerFull"
 Write-Host ""
-Write-Host "Следующий шаг: установите .cer в 'Доверенные лица' (Trusted People) компьютера (certlm.msc, нужны права администратора),"
-Write-Host "затем установите .msix двойным щелчком. Подробности: tools\README.md"
+Write-Host "Next step: import the .cer into 'Trusted People' on the local machine (certlm.msc, requires admin rights),"
+Write-Host "then install the .msix by double-clicking it. See tools\README.md for details."
