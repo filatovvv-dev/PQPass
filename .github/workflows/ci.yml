@@ -23,15 +23,13 @@ jobs:
         run: dotnet build PQPass.sln --configuration Release --no-restore
       - name: Test
         run: dotnet test PQPass.sln --configuration Release --no-build --verbosity normal
-      # The packaging project (.wapproj) needs the Visual Studio MSBuild: "dotnet build" cannot import its targets.
-      - uses: microsoft/setup-msbuild@v2
       - name: Build MSIX
-        run: msbuild src/PQPass.Package/PQPass.Package.wapproj /restore /p:Configuration=Release /p:Platform=x64 /p:GenerateAppxPackageOnBuild=true
+        run: dotnet publish src/PQPass.App/PQPass.App.csproj --configuration Release -p:GenerateAppxPackageOnBuild=true -p:AppxPackageSigningEnabled=false
       # Runs the signing script on a copy in the temp folder, so the key and the signed copy never reach the artifact.
       - name: Check MSIX signing script
         shell: pwsh
         run: |
-          $msix = Get-ChildItem src/PQPass.Package/AppPackages -Recurse -Filter *.msix |
+          $msix = Get-ChildItem src/PQPass.App/AppPackages -Recurse -Filter *.msix |
             Where-Object { $_.FullName -notmatch 'Dependencies' } |
             Select-Object -First 1
           $copy = Join-Path $env:RUNNER_TEMP 'sign-check.msix'
@@ -42,5 +40,5 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: PQPass-msix
-          path: src/PQPass.Package/AppPackages/
+          path: src/PQPass.App/AppPackages/
           if-no-files-found: error
