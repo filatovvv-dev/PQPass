@@ -3,7 +3,7 @@
 ## sign-msix.ps1 — подпись .msix для локального тестирования
 
 Windows не устанавливает неподписанный `.msix` (а сборка из CI не подписана). Скрипт создаёт самоподписанный
-сертификат `CN=PQPassDev` (совпадает с `Publisher` в `src/PQPass.Package/Package.appxmanifest`) и подписывает им пакет.
+сертификат `CN=PQPassDev` (совпадает с `Publisher` в `src/PQPass.App/Package.appxmanifest`) и подписывает им пакет.
 
 > **Только для разработки.** Не используйте этот сертификат и пароль по умолчанию для чего-либо, кроме
 > локальной проверки. Файл `.pfx` содержит закрытый ключ: не коммитьте его (он в `.gitignore`) и никому не отправляйте.
@@ -11,12 +11,12 @@ Windows не устанавливает неподписанный `.msix` (а �
 
 ### Шаги
 
-1. Скачайте артефакт `PQPass-msix` из запуска CI и распакуйте. Нужный файл: `PQPass.Package_1.0.0.0_x64.msix`
+1. Скачайте артефакт `PQPass-msix` из запуска CI и распакуйте. Нужный файл: `PQPass.App_1.0.0.0_x64.msix`
    (файлы в `Dependencies` не нужны: приложение self-contained).
 2. В PowerShell из корня репозитория:
 
    ```powershell
-   .\tools\sign-msix.ps1 -MsixPath C:\путь\к\PQPass.Package_1.0.0.0_x64.msix
+   .\tools\sign-msix.ps1 -MsixPath C:\путь\к\PQPass.App_1.0.0.0_x64.msix
    ```
 
    Параметры: `-CertPath` (по умолчанию `.\PQPassDev.pfx`), `-CertPassword` (по умолчанию `PQPassDev`).

@@ -53,8 +53,7 @@ PQPass — настольное приложение для Windows, котор�
 PQPass.sln
 src/
   PQPass.Core/        — кроссплатформенная библиотека (криптография, формат, логика)
-  PQPass.App/         — WinUI 3 приложение (окна, view model, буфер обмена, настройки)
-  PQPass.Package/     — MSIX-упаковка приложения
+  PQPass.App/         — WinUI 3 приложение (окна, view model, буфер обмена, настройки) и его MSIX-упаковка
 tests/
   PQPass.Core.Tests/  — unit-тесты для Core
   PQPass.App.Tests/   — тесты view model и настроек (без WinUI)
@@ -95,10 +94,10 @@ dotnet test
 MSIX-пакет:
 
 ```powershell
-dotnet build src/PQPass.Package/PQPass.Package.wapproj -c Release
+dotnet publish src/PQPass.App/PQPass.App.csproj -c Release -p:GenerateAppxPackageOnBuild=true -p:AppxPackageSigningEnabled=false
 ```
 
-Готовый пакет появится в `src/PQPass.Package/AppPackages/`. Для проекта упаковки нужна Visual Studio с компонентом «Упаковка приложений Windows» (MSIX).
+Готовый пакет появится в `src/PQPass.App/AppPackages/`. Visual Studio не требуется: достаточно .NET SDK и Windows.
 
 ---
 
