@@ -5,14 +5,15 @@
     <OutputType>WinExe</OutputType>
     <RootNamespace>PQPass.App</RootNamespace>
     <UseWinUI>true</UseWinUI>
-    <WindowsPackageType>None</WindowsPackageType>
+    <WindowsPackageType>MSIX</WindowsPackageType>
     <PublishTrimmed>false</PublishTrimmed>
     <PublishReadyToRun>false</PublishReadyToRun>
     <PublishSingleFile>false</PublishSingleFile>
-    <EnableMsixTooling>false</EnableMsixTooling>
-    <WindowsAppSDKSelfContained>false</WindowsAppSDKSelfContained>
+    <EnableMsixTooling>true</EnableMsixTooling>
+    <!-- Packaged and self-contained: the MSIX has no framework dependency, so no Bootstrapper and no installed runtimes are needed. -->
+    <WindowsAppSDKSelfContained>true</WindowsAppSDKSelfContained>
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
-    <SelfContained>false</SelfContained>
+    <SelfContained>true</SelfContained>
     <PlatformTarget>x64</PlatformTarget>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <Nullable>enable</Nullable>
@@ -21,6 +22,7 @@
     <Version>1.0.0</Version>
     <AssemblyVersion>1.0.0.0</AssemblyVersion>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <!-- Program.cs has its own Main (single-instance check before any UI), so the XAML-generated one is off. -->
     <DefineConstants>$(DefineConstants);DISABLE_XAML_GENERATED_MAIN</DefineConstants>
   </PropertyGroup>
 
@@ -34,12 +36,15 @@
     <ProjectReference Include="..\PQPass.Core\PQPass.Core.csproj" />
   </ItemGroup>
 
-  <Target Name="CopyPriToPublish" AfterTargets="Publish">
-    <ItemGroup>
-      <PriFile Include="$(OutputPath)$(TargetName).pri" />
-      <PriFile Include="$(OutputPath)$(TargetName).pri.xml" Condition="Exists('$(OutputPath)$(TargetName).pri.xml')" />
-    </ItemGroup>
-    <Copy SourceFiles="@(PriFile)" DestinationFolder="$(PublishDir)" SkipUnchangedFiles="true" />
-  </Target>
+  <ItemGroup>
+    <AppxManifest Include="Package.appxmanifest" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Content Include="Assets\Square150x150Logo.png" />
+    <Content Include="Assets\Square44x44Logo.png" />
+    <Content Include="Assets\StoreLogo.png" />
+  </ItemGroup>
+
 
 </Project>
