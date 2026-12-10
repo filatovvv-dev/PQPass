@@ -491,3 +491,10 @@ token.txt
 *.pfx
 *.snk
 .claude/settings.local.json
+
+# Local test artifacts
+cert/
+result.txt
+test-kvault/
+PQPassDev.pfx
+PQPassDev.cer
