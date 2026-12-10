@@ -19,7 +19,7 @@
     The password of the .pfx. The default is a well-known development value.
 
 .EXAMPLE
-    .\tools\sign-msix.ps1 -MsixPath .\PQPass.Package_1.0.0.0_x64.msix
+    .\tools\sign-msix.ps1 -MsixPath .\PQPass.App_1.0.0.0_x64.msix
 #>
 [CmdletBinding()]
 param(
