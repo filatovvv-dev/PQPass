@@ -5,17 +5,17 @@
     <OutputType>WinExe</OutputType>
     <RootNamespace>PQPass.App</RootNamespace>
     <UseWinUI>true</UseWinUI>
-    <WindowsPackageType>MSIX</WindowsPackageType>
+    <WindowsPackageType>None</WindowsPackageType>
     <PublishTrimmed>false</PublishTrimmed>
     <PublishReadyToRun>false</PublishReadyToRun>
     <PublishSingleFile>false</PublishSingleFile>
-    <EnableMsixTooling>true</EnableMsixTooling>
-    <!-- Packaged and self-contained: the MSIX has no framework dependency, so no Bootstrapper and no installed runtimes are needed. -->
+    <!-- Unpackaged and self-contained: the Windows App SDK and .NET runtimes ship next to the exe, so a clean Windows 11 needs nothing installed. -->
     <WindowsAppSDKSelfContained>true</WindowsAppSDKSelfContained>
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
     <SelfContained>true</SelfContained>
     <PlatformTarget>x64</PlatformTarget>
     <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>Assets\app.ico</ApplicationIcon>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <LangVersion>latest</LangVersion>
@@ -36,15 +36,13 @@
     <ProjectReference Include="..\PQPass.Core\PQPass.Core.csproj" />
   </ItemGroup>
 
-  <ItemGroup>
-    <AppxManifest Include="Package.appxmanifest" />
-  </ItemGroup>
-
-  <ItemGroup>
-    <Content Include="Assets\Square150x150Logo.png" />
-    <Content Include="Assets\Square44x44Logo.png" />
-    <Content Include="Assets\StoreLogo.png" />
-  </ItemGroup>
-
+  <!-- An unpackaged publish does not copy the app's resource index (PQPass.App.pri); without it XAML resources cannot be loaded. -->
+  <Target Name="CopyPriToPublish" AfterTargets="Publish">
+    <ItemGroup>
+      <PriFile Include="$(OutputPath)$(TargetName).pri" />
+      <PriFile Include="$(OutputPath)$(TargetName).pri.xml" Condition="Exists('$(OutputPath)$(TargetName).pri.xml')" />
+    </ItemGroup>
+    <Copy SourceFiles="@(PriFile)" DestinationFolder="$(PublishDir)" SkipUnchangedFiles="true" />
+  </Target>
 
 </Project>

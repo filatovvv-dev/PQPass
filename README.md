@@ -53,7 +53,7 @@ PQPass — настольное приложение для Windows, котор�
 PQPass.sln
 src/
   PQPass.Core/        — кроссплатформенная библиотека (криптография, формат, логика)
-  PQPass.App/         — WinUI 3 приложение (окна, view model, буфер обмена, настройки) и его MSIX-упаковка
+  PQPass.App/         — WinUI 3 приложение (окна, view model, буфер обмена, настройки)
 tests/
   PQPass.Core.Tests/  — unit-тесты для Core
   PQPass.App.Tests/   — тесты view model и настроек (без WinUI)
@@ -68,12 +68,12 @@ CLAUDE.md             — правила для ИИ-агента, работа�
 
 Требуется Windows 11 24H2 или новее (x64). Установка не требует прав администратора, .NET SDK на машине не нужен: приложение self-contained.
 
-1. Скачайте файл `.msix` из последнего релиза на GitHub (для сборок из CI — из артефакта `PQPass-msix` запуска CI).
-2. Дважды щёлкните по файлу и нажмите «Установить».
-3. Запустите «PQPass» из меню «Пуск». Файлы `.kvault` в Проводнике открываются этим приложением.
-4. Удаление — «Параметры → Приложения».
+1. Скачайте `PQPass-Setup-1.0.0.exe` из последнего релиза на GitHub (для сборок из CI — из артефакта `PQPass-Setup` запуска CI) и запустите его.
+2. Мастер установки → «Установить». Установка выполняется для текущего пользователя, без прав администратора.
+3. Запустите «PQPass» из меню «Пуск». Установщик создаёт ярлык в «Пуске» и ассоциацию `.kvault`: двойной щелчок по файлу хранилища открывает его в PQPass.
+4. Удаление — «Параметры → Приложения → PQPass → Удалить». Ярлык и ассоциация снимаются, файлы `.kvault` на диске остаются.
 
-> **Важно для dev-сборок.** Пакет из CI не подписан (`AppxPackageSigningEnabled=false`), а Windows не устанавливает неподписанные `.msix`. Для установки такой сборки её нужно подписать сертификатом с темой `CN=PQPassDev` (совпадает с `Publisher` в манифесте) и доверять этому сертификату. Закрытые ключи (`.pfx`) не коммитьте в репозиторий.
+> **SmartScreen.** Установщик не подписан, поэтому при первом запуске Windows может показать предупреждение: нажмите «Подробнее» → «Выполнить в любом случае». Кодовая подпись — задача v1.1.
 
 ---
 
@@ -91,13 +91,14 @@ dotnet build PQPass.sln
 dotnet test
 ```
 
-MSIX-пакет:
+Установщик (нужен [Inno Setup 6](https://jrsoftware.org/isinfo.php)):
 
 ```powershell
-dotnet publish src/PQPass.App/PQPass.App.csproj -c Release -p:GenerateAppxPackageOnBuild=true -p:AppxPackageSigningEnabled=false
+dotnet publish src/PQPass.App/PQPass.App.csproj -c Release
+iscc installer\PQPass.iss
 ```
 
-Готовый пакет появится в `src/PQPass.App/AppPackages/`. Visual Studio не требуется: достаточно .NET SDK и Windows.
+Готовый установщик появится в `dist/PQPass-Setup-1.0.0.exe`.
 
 ---
 

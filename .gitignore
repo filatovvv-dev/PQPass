@@ -498,3 +498,6 @@ result.txt
 test-kvault/
 PQPassDev.pfx
 PQPassDev.cer
+
+# Installer output (Inno Setup)
+dist/

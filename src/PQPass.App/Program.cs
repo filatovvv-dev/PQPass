@@ -24,12 +24,29 @@ public static class Program
             return;
         }
 
+        // Windows starts "PQPass.App.exe <file>" for a double-clicked .kvault; the path only pre-fills the unlock window.
+        string? initialFile = GetInitialFile(Environment.GetCommandLineArgs());
+
         Application.Start(callbackParams =>
         {
             var context = new DispatcherQueueSynchronizationContext(DispatcherQueue.GetForCurrentThread());
             SynchronizationContext.SetSynchronizationContext(context);
-            _ = new App();
+            _ = new App(initialFile);
         });
+    }
+
+    // The first argument is the executable itself; the first later argument that is an existing file wins.
+    private static string? GetInitialFile(string[] commandLineArgs)
+    {
+        foreach (string arg in commandLineArgs.Skip(1))
+        {
+            if (File.Exists(arg))
+            {
+                return Path.GetFullPath(arg);
+            }
+        }
+
+        return null;
     }
 
     private const uint MbOk = 0x0;
