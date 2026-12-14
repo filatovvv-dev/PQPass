@@ -1,6 +1,4 @@
-using System.Runtime.InteropServices;
 using Microsoft.UI.Xaml;
-using Microsoft.Windows.AppLifecycle;
 using PQPass.App.Settings;
 
 namespace PQPass.App;
@@ -8,10 +6,13 @@ namespace PQPass.App;
 /// <summary>Application entry. Creates and activates the unlock window; there is no navigation yet (task 005a).</summary>
 public partial class App : Application
 {
+    private readonly string? _initialFile;
     private Window? _window;
 
-    public App()
+    /// <param name="initialFile">A vault path from the command line (file association), or null.</param>
+    public App(string? initialFile)
     {
+        _initialFile = initialFile;
         InitializeComponent();
     }
 
@@ -21,30 +22,7 @@ public partial class App : Application
         var settings = new FileSettingsService();
         settings.Load();
 
-        _window = new UnlockWindow(settings, GetActivatedVaultPath());
+        _window = new UnlockWindow(settings, _initialFile);
         _window.Activate();
-    }
-
-    // When Windows starts the app for a .kvault file (FileTypeAssociation), the file arrives as the activation
-    // argument. The path only pre-fills the unlock window: the vault is still checked and needs the master password.
-    private static string? GetActivatedVaultPath()
-    {
-        try
-        {
-            AppActivationArguments activation = AppInstance.GetCurrent().GetActivatedEventArgs();
-            if (activation.Kind == ExtendedActivationKind.File
-                && activation.Data is Windows.ApplicationModel.Activation.IFileActivatedEventArgs fileArgs
-                && fileArgs.Files.Count > 0)
-            {
-                string path = fileArgs.Files[0].Path;
-                return path.Length > 0 ? path : null;
-            }
-        }
-        catch (Exception ex) when (ex is COMException or InvalidOperationException)
-        {
-            // Not activated through a file (or no activation data): the window simply starts empty.
-        }
-
-        return null;
     }
 }
